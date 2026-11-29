@@ -1,10 +1,6 @@
-/* The popup deliberately mirrors the content theme's tokens rather than
- * importing them: it renders in an extension page with no `data-dfp` root and
- * no Discourse variables to retarget, so it owns its own small copy. */
+/* An extension page has no `data-dfp` root, so the popup keeps its own copy of the tokens. */
 
-/* The segmented control's rules live with the component, since the Options
- * page renders the same one; the variables it reads are listed there and all
- * of them are declared below. */
+/* Shared with the Options page; every variable it reads is declared below. */
 @import "../shared/segmented.css";
 
 :root {
@@ -89,9 +85,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* The diagnostics row's heading. The segmented rows' labels are `.seg-label`
- * in segmented.css, the same five declarations — kept apart so the shared
- * stylesheet owns nothing this page uses elsewhere. */
+/* The diagnostics row's heading. */
 .label {
   font-size: 11px;
   font-weight: 600;
@@ -251,9 +245,7 @@ body {
   font-size: 11px;
 }
 
-/* Two rows: the route to the full settings page across the top, the two
- * maintenance actions beneath it. Three buttons on one 312px line put
- * "Re-enable modules" onto two lines at 12px. */
+/* Two rows, since three buttons on one line wrap "Re-enable modules". */
 .foot {
   display: flex;
   flex-wrap: wrap;
@@ -286,9 +278,7 @@ body {
   outline-offset: 1px;
 }
 
-/* After `.btn`, not before it: `flex: 1` is a shorthand that resets
- * flex-basis to 0%, and at equal specificity the later rule wins — placed
- * above, this declared a full-width button and rendered a third of one. */
+/* Keep after `.btn`: same specificity, and its `flex: 1` would reset this basis. */
 .btn--row {
   flex-basis: 100%;
 }

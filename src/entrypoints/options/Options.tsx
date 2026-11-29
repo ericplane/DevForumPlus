@@ -1,11 +1,13 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
-import { getSettings, resetSettings, setSettings } from "../../core/settings";
+import { getSettings, resetSettings, setSettings, type SettingsPatch } from "../../core/settings";
 import {
   DEFAULT_OFF,
+  COMPOSER_FEATURES,
   DENSITIES,
   FONT_SCALE_LABELS,
   FONT_SCALES,
+  HOMEPAGES,
   MODULE_IDS,
   MOTIONS,
   RADII,
@@ -15,36 +17,19 @@ import {
   fontScaleLabel,
   isModuleEnabled,
   type DfpSettings,
+  type ComposerFeature,
   type ModuleId,
 } from "../../core/settings-schema";
-import { clearStrikes, readStrikes } from "../../core/bridge/isolated";
+import { clearStrikes, readStrikes, readStrikeDetails, type StrikeDetails } from "../../core/bridge/isolated";
+import { HOMEPAGE_INFO, HUB_SECTION_LABEL, setHubSectionVisible } from "../../core/homepage";
 import { Segmented } from "../shared/Segmented";
 
-/**
- * The full settings surface.
- *
- * The popup answers "is it working, and what happened on this page" in 340px.
- * This answers "what is it doing, and how do I change it" — every module, each
- * of which needs a sentence saying what it actually does, because a list of
- * ids like `code-intel` and `stale-answer` tells nobody anything. (This said
- * "ten modules" while the schema listed twenty; the count lives in MODULE_IDS
- * and nowhere else.)
- *
- * `settings.modules` only ever records exceptions, and a missing key reads as
- * on — except for the ids in DEFAULT_OFF, which ship switched off. Both the
- * checkbox and the count go through isModuleEnabled so this page cannot show
- * a module as on that the registry treats as off.
- *
- * The Appearance section duplicates the popup's rows on purpose: the two
- * settings surfaces were disjoint — the popup had the knobs and no feature
- * switches, this page had the switches and no knobs — and neither pointed at
- * the other. Same Segmented component, same tables from settings-schema.ts.
- */
+// The full settings page. Module state goes through isModuleEnabled, as in the registry.
 
 interface ModuleInfo {
   title: string;
   blurb: string;
-  /** Where you would notice it, so a toggle can be judged without guessing. */
+  /** Where the feature shows up. */
   where: string;
 }
 
@@ -69,7 +54,7 @@ const MODULES: Record<ModuleId, ModuleInfo> = {
   },
   "profile-info": {
     title: "Profile layout",
-    blurb: "Rebuilds the profile hero, stats and activity pages.",
+    blurb: "Rebuilds the profile hero, stats and activity pages, and shows when you can’t message a member, and why.",
     where: "/u/… pages",
   },
   prefetch: {
@@ -128,6 +113,16 @@ const MODULES: Record<ModuleId, ModuleInfo> = {
       "Search is the one place you meet an old answer without any warning.",
     where: "/search",
   },
+  "search-results": {
+    title: "Search reply previews",
+    blurb: "Adds clear result details, convenient filters, and an expandable preview of the matching reply.",
+    where: "/search",
+  },
+  "bookmark-collections": {
+    title: "Bookmark collections",
+    blurb: "Organizes your existing forum bookmarks into personal collections with saved-reply previews, and files a post from its bookmark menu. Collection labels stay in this browser.",
+    where: "Your bookmarks and the post bookmark menu",
+  },
   facepile: {
     title: "Fold long like lists",
     blurb:
@@ -147,9 +142,6 @@ const MODULES: Record<ModuleId, ModuleInfo> = {
     blurb:
       "Adds a toggle that indents replies by depth so a long argument is followable. " +
       "Keeps chronological order, so permalinks and find-in-page still work.",
-    /* "Topic timeline", like op-pin and quiet-replies: the toggle lives in the
-     * timeline rail (thread-view.ts explains the move), and the footer it used
-     * to name does not render until the last post is reached. */
     where: "Topic timeline",
   },
   "quiet-replies": {
@@ -161,11 +153,11 @@ const MODULES: Record<ModuleId, ModuleInfo> = {
     where: "Topic timeline",
   },
   "timeline-marks": {
-    title: "Timeline marks",
+    title: "Timeline marks and key replies",
     blurb:
-      "Ticks on the topic scrubber for every staff reply and the accepted answer, so a long " +
-      "Bug Report answers \"did Roblox reply\" without scrolling it. Hover names the post; " +
-      "click jumps to it.",
+      "Marks the accepted answer and staff replies found so far on the topic timeline, " +
+      "and lists them under Key replies in the Topic tools menu. Each link jumps to its post; " +
+      "long topics show when coverage is partial.",
     where: "Topics",
   },
   "post-numbers": {
@@ -208,18 +200,24 @@ const MODULES: Record<ModuleId, ModuleInfo> = {
       "scrolling on its own. Off by default; windows 1280px and wider, on topics with a few replies.",
     where: "Topic timeline",
   },
+  "original-post": {
+    title: "Original post shortcut",
+    blurb: "Jump to the opening post and return to the reply you were reading.",
+    where: "Topic timeline",
+  },
   composer: {
     title: "Composer tools",
     blurb:
-      "Checks for already-asked topics while you type a title, keeps an unsent-draft vault, " +
-      "adds a Luau code-block button, and fences Luau you paste.",
+      "Choose which writing helpers you want below. Turning this off pauses all four, " +
+      "and keeps your individual choices for next time.",
     where: "Composer",
   },
   "command-palette": {
     title: "Command palette",
     blurb:
       "Ctrl+K / ⌘K (or the button beside the header search icon) opens instant search over " +
-      "topics and categories, filter chips for Discourse's search syntax, and DevForum Plus " +
+      "topics, members and categories (start with @ for members only), filter chips for " +
+      "Discourse's search syntax, and DevForum Plus " +
       "commands — theme, density, width, thread view, settings. Selections route in-app rather " +
       "than reloading the page. While the composer's editor has focus the chord yields to " +
       "Discourse's own insert-link shortcut; the header button still opens the palette.",
@@ -233,28 +231,185 @@ const MODULES: Record<ModuleId, ModuleInfo> = {
       "off clears the list.",
     where: "Ctrl+K palette, before typing",
   },
+  "home-categories": {
+    title: "Homepage category order",
+    blurb:
+      "Lists the homepage's categories in your order and leaves out the ones you hid, on the Classic " +
+      "and Compact layouts. Arrange them from Customize on the homepage; Feed and Hub follow the same " +
+      "order on their own.",
+    where: "Homepage and /categories",
+  },
 };
+
+const FEATURE_GROUPS = ["Reading", "Writing", "Code", "Search", "Appearance", "Performance"] as const;
+type FeatureGroup = (typeof FEATURE_GROUPS)[number];
+const MODULE_GROUP: Record<ModuleId, FeatureGroup> = {
+  "topic-list-signals": "Reading",
+  "topic-excerpts": "Reading",
+  "chart-theme": "Appearance",
+  "profile-info": "Appearance",
+  prefetch: "Performance",
+  "warm-cache": "Performance",
+  "code-intel": "Code",
+  "code-chrome": "Code",
+  "stale-answer": "Code",
+  "category-gate": "Writing",
+  "thread-view": "Reading",
+  "op-pin": "Reading",
+  "original-post": "Reading",
+  "quiet-replies": "Reading",
+  "timeline-marks": "Reading",
+  "post-numbers": "Reading",
+  "asset-preview": "Reading",
+  "topic-preview": "Reading",
+  "docs-links": "Code",
+  "profile-groups": "Appearance",
+  "card-groups": "Appearance",
+  "post-groups": "Appearance",
+  facepile: "Reading",
+  "search-signals": "Search",
+  "search-results": "Search",
+  "bookmark-collections": "Reading",
+  composer: "Writing",
+  "command-palette": "Search",
+  "recent-topics": "Search",
+  "home-categories": "Reading",
+};
+
+const COMPOSER_OPTIONS: Record<ComposerFeature, { title: string; blurb: string }> = {
+  duplicateSuggestions: {
+    title: "Duplicate suggestions",
+    blurb: "Suggests existing topics as you type a new topic title, whenever the forum is not already showing its own list.",
+  },
+  localDraftBackup: {
+    title: "Local draft backup",
+    blurb: "Keeps unsent drafts on this device and offers to restore them. Turning this off keeps existing backups.",
+  },
+  autoFenceLuau: {
+    title: "Automatic Luau paste formatting",
+    blurb: "Wraps pasted Luau in a code block, with an undo action.",
+  },
+  pasteAsWritten: {
+    title: "Paste as written",
+    blurb: "Pastes markdown, and anything copied from a code editor, exactly as it was copied. Without this the forum puts a backslash before every symbol.",
+  },
+  toolbarHelpers: {
+    title: "Toolbar helpers",
+    blurb: "Adds an Insert Luau button to the toolbar, next to the code button.",
+  },
+};
+
+/** A homepage option, labelled by its title alone and described by its sentence. */
+function HomeOption(props: {
+  id: string;
+  title: string;
+  blurb?: string;
+  checked: boolean;
+  onToggle: (on: boolean) => void;
+}): JSX.Element {
+  return (
+    <label class="mod__row">
+      <input
+        type="checkbox"
+        checked={props.checked}
+        aria-labelledby={`home-${props.id}`}
+        aria-describedby={props.blurb ? `home-description-${props.id}` : undefined}
+        onChange={(event) => props.onToggle(event.currentTarget.checked)}
+      />
+      <span class="mod__text">
+        <span class="mod__title" id={`home-${props.id}`}>{props.title}</span>
+        {props.blurb && <span class="mod__blurb" id={`home-description-${props.id}`}>{props.blurb}</span>}
+      </span>
+    </label>
+  );
+}
+
+/** Match every search word across names, descriptions and where a feature appears. */
+export function findFeatures(query: string): ModuleId[] {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return MODULE_IDS.filter((id) => {
+    const info = MODULES[id];
+    const extras = id === "composer"
+      ? Object.values(COMPOSER_OPTIONS).map((option) => `${option.title} ${option.blurb}`).join(" ")
+      : "";
+    const text = `${info.title} ${info.blurb} ${info.where} ${MODULE_GROUP[id]} ${extras}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+}
 
 export function Options(): JSX.Element {
   const [settings, setLocal] = useState<DfpSettings | null>(null);
   const [strikes, setStrikeState] = useState<Partial<Record<ModuleId, number>>>({});
-  const [saved, setSaved] = useState(false);
+  const [strikeDetails, setStrikeDetails] = useState<StrikeDetails>({});
+  const [retrying, setRetrying] = useState<ModuleId | "all" | null>(null);
+  const [query, setQuery] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [saveError, setSaveError] = useState(false);
+  const [reloadNeeded, setReloadNeeded] = useState(false);
+  const pendingSaves = useRef(0);
 
   useEffect(() => {
     void getSettings().then(setLocal);
-    void readStrikes().then(setStrikeState);
+    let generation = 0;
+    const refresh = () => {
+      const current = ++generation;
+      void Promise.all([readStrikes(), readStrikeDetails()]).then(([counts, details]) => {
+        if (current !== generation) return;
+        setStrikeState(counts);
+        setStrikeDetails(details);
+      });
+    };
+    refresh();
+    const changed = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === "local" && (changes.moduleStrikes || changes.moduleStrikeDetails)) refresh();
+    };
+    chrome.storage.onChanged.addListener(changed);
+    return () => { generation++; chrome.storage.onChanged.removeListener(changed); };
   }, []);
 
-  const update = async (patch: Partial<DfpSettings>) => {
-    const next = await setSettings(patch);
-    setLocal(next);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 1400);
+  const retryFeature = async (id?: ModuleId) => {
+    setRetrying(id ?? "all");
+    setSaveError(false);
+    try {
+      await clearStrikes(id);
+      const [counts, details] = await Promise.all([readStrikes(), readStrikeDetails()]);
+      setStrikeState(counts);
+      setStrikeDetails(details);
+      setReloadNeeded(true);
+      setFeedback("Performance pause cleared. Reload your forum tabs to try again.");
+    } catch {
+      setSaveError(true);
+      setFeedback("Could not clear the performance pause. Try again.");
+    } finally { setRetrying(null); }
+  };
+
+  const save = async (write: () => Promise<DfpSettings>, needsReload: boolean) => {
+    pendingSaves.current++;
+    setSaveError(false);
+    setFeedback("Saving…");
+    try {
+      const next = await write();
+      setLocal(next);
+      setSaveError(false);
+      if (needsReload) setReloadNeeded(true);
+      setFeedback("Saved.");
+    } catch {
+      setSaveError(true);
+      setFeedback("Could not save. Try changing the setting again.");
+    } finally {
+      pendingSaves.current--;
+      if (pendingSaves.current > 0) setFeedback("Saving…");
+    }
+  };
+
+  const update = (patch: SettingsPatch) => {
+    const needsReload = Object.keys(patch.modules ?? {}).some((id) => id !== "composer");
+    return save(() => setSettings(patch), needsReload);
   };
 
   const toggleModule = (id: ModuleId, on: boolean) => {
     if (!settings) return;
-    void update({ modules: { ...settings.modules, [id]: on } });
+    void update({ modules: { [id]: on } });
   };
 
   if (!settings) {
@@ -266,25 +421,23 @@ export function Options(): JSX.Element {
   }
 
   const disabledCount = MODULE_IDS.filter((id) => !isModuleEnabled(settings, id)).length;
+  const pausedCount = MODULE_IDS.filter((id) => isModuleEnabled(settings, id) && (strikes[id] ?? 0) >= 3).length;
+  const visibleFeatures = findFeatures(query);
 
   return (
     <main class="opt">
       <header class="opt__head">
         <h1>DevForum Plus</h1>
         <p class="opt__sub">
-          Almost every feature is on unless you turn it off here. Appearance changes apply
-          at once; feature changes apply to the next page you load.
+          Make the forum work the way you do. Appearance, homepage and composer choices apply at once.
+          Reload your forum tab after changing other features.
         </p>
-        <span class="opt__saved" data-on={saved ? "1" : "0"} role="status">
-          Saved
-        </span>
       </header>
 
       <section class="opt__section">
         <h2>Appearance</h2>
         <p class="opt__note">
-          Applies immediately in any open forum tab — unlike the features below, nothing
-          needs a reload.
+          Applies immediately in any open forum tab.
         </p>
         <div class="opt__controls">
           <Segmented
@@ -328,63 +481,225 @@ export function Options(): JSX.Element {
         </div>
       </section>
 
+      <section class="opt__section" aria-labelledby="homepage-heading">
+        <h2 id="homepage-heading">Homepage</h2>
+        <p class="opt__note">
+          What devforum.roblox.com shows at its front page. Applies immediately in any open forum tab.
+        </p>
+        {/* Radios with a sentence each, since a bare "hub" says nothing. */}
+        <fieldset class="opt__fieldset">
+          <legend>Layout</legend>
+          <ul class="mods">
+            {HOMEPAGES.map((layout) => {
+              const info = HOMEPAGE_INFO[layout];
+              const active = settings.homepage === layout;
+              return (
+                <li class="mod" key={layout}>
+                  <label class="mod__row">
+                    <input
+                      type="radio"
+                      name="homepage"
+                      value={layout}
+                      checked={active}
+                      aria-labelledby={`homepage-${layout}`}
+                      aria-describedby={`homepage-description-${layout}`}
+                      onChange={() => void update({ homepage: layout })}
+                    />
+                    <span class="mod__text">
+                      <span class="mod__title" id={`homepage-${layout}`}>{info.label}</span>
+                      <span class="mod__blurb" id={`homepage-description-${layout}`}>{info.note}</span>
+                    </span>
+                  </label>
+                  {active && layout === "compact" && (
+                    <fieldset class="mod__options">
+                      <legend>Compact options</legend>
+                      <HomeOption
+                        id="compact-subcategories"
+                        title="Show subcategories"
+                        blurb="One line of links under each category's description."
+                        checked={settings.homeCompactSubcategories}
+                        onToggle={(on) => void update({ homeCompactSubcategories: on })}
+                      />
+                    </fieldset>
+                  )}
+                  {active && layout === "feed" && (
+                    <fieldset class="mod__options">
+                      <legend>Feed options</legend>
+                      <HomeOption
+                        id="feed-excerpts"
+                        title="Show excerpts"
+                        blurb="The first two lines of each topic under its title."
+                        checked={settings.homeFeedExcerpts}
+                        onToggle={(on) => void update({ homeFeedExcerpts: on })}
+                      />
+                      <p class="opt__note">The category you filter by is remembered for your next visit.</p>
+                    </fieldset>
+                  )}
+                  {active && layout === "hub" && (
+                    <fieldset class="mod__options">
+                      <legend>Hub sections</legend>
+                      {settings.homeHubSections.map((section) => (
+                        <HomeOption
+                          key={section.id}
+                          id={`hub-${section.id}`}
+                          title={HUB_SECTION_LABEL[section.id]}
+                          checked={section.visible}
+                          onToggle={(on) =>
+                            void update({
+                              homeHubSections: setHubSectionVisible(settings.homeHubSections, section.id, on),
+                            })
+                          }
+                        />
+                      ))}
+                      <p class="opt__note">Reorder the sections from Customize on the homepage.</p>
+                    </fieldset>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </fieldset>
+        <h3 class="opt__subhead">Categories</h3>
+        <p class="opt__note">
+          Reorder and hide categories from Customize on the homepage. Your order applies to every layout.
+          {settings.homeCategoryOrder.length === 0 && " The forum's own order is in use."}
+        </p>
+        <div class="opt__actions">
+          <button
+            class="opt__btn"
+            disabled={settings.homeCategoryOrder.length === 0}
+            onClick={() => void update({ homeCategoryOrder: [] })}
+          >
+            Reset category order
+          </button>
+          {settings.homeHiddenCategories.length > 0 && (
+            <button class="opt__btn" onClick={() => void update({ homeHiddenCategories: [] })}>
+              {settings.homeHiddenCategories.length === 1
+                ? "Show 1 hidden category"
+                : `Show ${settings.homeHiddenCategories.length} hidden categories`}
+            </button>
+          )}
+        </div>
+      </section>
+
       <section class="opt__section">
         <h2>Features</h2>
         <p class="opt__note">
           {disabledCount === 0
-            ? `All ${MODULE_IDS.length} features are on.`
+            ? `All ${MODULE_IDS.length} features are enabled.`
             : `${disabledCount} of ${MODULE_IDS.length} off.`}
+          {pausedCount > 0 && ` ${pausedCount} paused for performance.`}
         </p>
+        <div class="opt__search">
+          <label for="feature-search">Find a feature</label>
+          <input
+            id="feature-search"
+            type="search"
+            value={query}
+            placeholder="Search names and descriptions"
+            onInput={(event) => setQuery(event.currentTarget.value)}
+            aria-describedby="feature-search-results"
+          />
+          <p id="feature-search-results" class="opt__note" role="status">
+            {query.trim() ? `${visibleFeatures.length} matching ${visibleFeatures.length === 1 ? "feature" : "features"}.` : "Browse by what you want to do."}
+          </p>
+        </div>
 
-        <ul class="mods">
-          {MODULE_IDS.map((id) => {
-            const info = MODULES[id];
-            const on = isModuleEnabled(settings, id);
-            const struck = strikes[id] ?? 0;
-            return (
-              <li class="mod" key={id}>
-                <label class="mod__row">
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    onChange={(e) =>
-                      toggleModule(id, (e.currentTarget as HTMLInputElement).checked)
-                    }
-                  />
-                  <span class="mod__text">
-                    <span class="mod__title">
-                      {info.title}
-                      <span class="mod__where">{info.where}</span>
-                      {DEFAULT_OFF.has(id) && (
-                        /* The count above reads "1 of N off" on a fresh install;
-                         * without this tag the reader hunts for what they
-                         * switched. Same tag style as `where`, since it answers
-                         * the same question: why is this row the way it is. */
-                        <span class="mod__where">off by default</span>
-                      )}
-                      {struck > 0 && (
-                        /* Surfaced rather than hidden: a module that keeps
-                         * blowing its budget is disabled automatically, and
-                         * silently vanishing is worse than saying so. */
-                        <span class="mod__strike" title={`${struck} slow routes recorded`}>
-                          {struck >= 3 ? "auto-disabled" : `${struck}/3 slow`}
+        {FEATURE_GROUPS.map((group) => {
+          const ids = visibleFeatures.filter((id) => MODULE_GROUP[id] === group);
+          if (!ids.length) return null;
+          return (
+            <section class="opt__feature-group" key={group} aria-labelledby={`group-${group.toLowerCase()}`}>
+              <h3 id={`group-${group.toLowerCase()}`}>{group}</h3>
+              <ul class="mods">
+                {ids.map((id) => {
+                  const info = MODULES[id];
+                  const on = isModuleEnabled(settings, id);
+                  const struck = strikes[id] ?? 0;
+                  return (
+                    <li class="mod" key={id}>
+                      <label class="mod__row">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          aria-labelledby={`feature-${id}`}
+                          aria-describedby={`description-${id}`}
+                          onChange={(e) =>
+                            toggleModule(id, (e.currentTarget as HTMLInputElement).checked)
+                          }
+                        />
+                        <span class="mod__text">
+                          <span class="mod__title">
+                            <span id={`feature-${id}`}>{info.title}</span>
+                            <span class="mod__where">{info.where}</span>
+                            {DEFAULT_OFF.has(id) && (
+                              <span class="mod__where">off by default</span>
+                            )}
+                            {struck > 0 && (
+                              <span class="mod__strike" title={`${struck} slow routes recorded`}>
+                                {struck >= 3 ? "paused for performance" : `${struck}/3 slow`}
+                              </span>
+                            )}
+                          </span>
+                          <span class="mod__blurb" id={`description-${id}`}>{info.blurb}</span>
                         </span>
+                      </label>
+                      {struck > 0 && (
+                        <div class="mod__recovery">
+                          <p>{struck >= 3
+                            ? `Paused after repeated slow work to keep the forum responsive. ${on ? "Your enabled preference is saved." : "Turn this feature on after clearing the pause."}`
+                            : "This feature exceeded its processing limit. A clean visit clears the warning."}</p>
+                          <p class="opt__note">{strikeDetails[id]
+                            ? `Last recorded ${new Date(strikeDetails[id]!.at).toLocaleString()} · v${strikeDetails[id]!.version} · ${Math.round(strikeDetails[id]!.ms)} ms${strikeDetails[id]!.windowMs ? ` within ${strikeDetails[id]!.windowMs! / 1000} second(s)` : " during one visit"}.`
+                            : "An earlier version saved this warning without a date or measurement."}</p>
+                          <button class="opt__btn" disabled={retrying !== null}
+                            aria-label={`${struck >= 3 ? "Try again" : "Clear warning"}: ${info.title}`}
+                            onClick={() => void retryFeature(id)}>
+                            {retrying === id ? "Clearing…" : struck >= 3 ? "Try again" : "Clear warning"}
+                          </button>
+                          <span class="opt__note"> Reload your forum tabs after retrying.</span>
+                        </div>
                       )}
-                    </span>
-                    <span class="mod__blurb">{info.blurb}</span>
-                  </span>
-                </label>
-              </li>
-            );
-          })}
-        </ul>
+                      {id === "composer" && (
+                        <fieldset class="mod__options" disabled={!on}>
+                          <legend>Composer choices</legend>
+                          <p class="opt__note">{on ? "Changes apply immediately." : "Turn on Composer tools to change these choices."}</p>
+                          {COMPOSER_FEATURES.map((feature) => (
+                            <label class="mod__row" key={feature}>
+                              <input
+                                type="checkbox"
+                                checked={settings.composer[feature]}
+                                aria-labelledby={`composer-${feature}`}
+                                aria-describedby={`composer-description-${feature}`}
+                                onChange={(event) => void update({ composer: { [feature]: event.currentTarget.checked } })}
+                              />
+                              <span class="mod__text">
+                                <span class="mod__title" id={`composer-${feature}`}>{COMPOSER_OPTIONS[feature].title}</span>
+                                <span class="mod__blurb" id={`composer-description-${feature}`}>{COMPOSER_OPTIONS[feature].blurb}</span>
+                              </span>
+                            </label>
+                          ))}
+                        </fieldset>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
+        {visibleFeatures.length === 0 && (
+          <div class="opt__empty">
+            <p>No features match “{query.trim()}”. Try a shorter search.</p>
+            <button class="opt__btn" onClick={() => setQuery("")}>Clear search</button>
+          </div>
+        )}
 
         {Object.values(strikes).some((n) => (n ?? 0) > 0) && (
           <button
             class="opt__btn"
-            onClick={() => {
-              void clearStrikes().then(() => setStrikeState({}));
-            }}
+            disabled={retrying !== null}
+            onClick={() => void retryFeature()}
           >
             Reset performance strikes
           </button>
@@ -399,19 +714,20 @@ export function Options(): JSX.Element {
         <button
           class="opt__btn opt__btn--danger"
           onClick={() => {
-            void resetSettings().then(setLocal);
+            void save(resetSettings, true);
           }}
         >
           Reset all settings
         </button>
-        {/* The popup is the only surface with the boot rung, per-module ms and
-          * strike counts; a reader who opened this page from the store listing
-          * had no route to any of that. */}
         <p class="opt__note">
           How DFP attached on the current page, and how long each feature is taking, is in
           the toolbar popup.
         </p>
       </section>
+      <div class="opt__feedback" data-visible={feedback ? "1" : "0"} data-error={saveError ? "1" : "0"} role="status" aria-live="polite" aria-atomic="true">
+        {feedback}
+        {reloadNeeded && !saveError && feedback === "Saved." && " Reload your forum tab to apply feature changes."}
+      </div>
     </main>
   );
 }

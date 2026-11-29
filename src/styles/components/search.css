@@ -1,15 +1,4 @@
-/* ── Full-page search ──────────────────────────────────────────────────────
- *
- * `/search` was inheriting the generic treatments — category badges, tags, the
- * header card, inputs — but nothing had been written for the results
- * themselves, which is the surface people arrive on from Google and the one
- * where a wrong answer costs most.
- *
- * Three things were missing: results ran together as one undifferentiated
- * column, the date was welded onto the front of the excerpt where it could not
- * be scanned, and solved threads were marked with a grey glyph the same colour
- * as everything around it.
- */
+/* Full-page search: results and advanced filters. */
 
 /* ── Results ────────────────────────────────────────────────────────────── */
 
@@ -23,13 +12,13 @@ html[data-dfp] .search-container .fps-result:last-child {
   border-block-end: 0;
 }
 
-/* Mixed from the text colour: --dfp-surface-1..3 all resolve to #ffffff in the
- * light theme, so a surface-based hover would be invisible there. */
+/* Mixed from the text colour, since a surface-based hover vanishes on light. */
 html[data-dfp] .search-container .fps-result:hover {
   background: color-mix(in oklab, var(--dfp-text) 4%, transparent);
 }
 
 html[data-dfp] .search-container .fps-result .search-link {
+  color: var(--dfp-accent-on-tint);
   font-size: var(--dfp-fs-lg);
   font-weight: var(--dfp-fw-medium);
   line-height: var(--dfp-lh-snug);
@@ -41,16 +30,12 @@ html[data-dfp] .search-container .fps-result .blurb {
   line-height: var(--dfp-lh-body);
 }
 
-/* The date is its own element but read as the first words of the excerpt.
- * Given weight and separation it becomes the scannable column it should be. */
 html[data-dfp] .search-container .fps-result .blurb .date {
   color: var(--dfp-text-3);
   font-weight: var(--dfp-fw-medium);
-  font-variant-numeric: tabular-nums;
 }
 
-/* Discourse bolds the matched terms inside the excerpt. Worth more than bold —
- * this is the only reason the result is on the page. */
+/* The matched terms Discourse marks in the excerpt. */
 html[data-dfp] .search-container .fps-result .blurb strong,
 html[data-dfp] .search-container .fps-result .blurb .search-highlight {
   color: var(--dfp-text);
@@ -59,19 +44,14 @@ html[data-dfp] .search-container .fps-result .blurb .search-highlight {
 
 /* ── Status glyphs ──────────────────────────────────────────────────────── */
 
-/* Solved and locked both render as `.topic-status` icons in the same muted
- * grey, so the single most useful fact about a search result — that the thread
- * reached an answer — was indistinguishable from the fact that it was closed.
- * Only the solved tick is coloured; everything else stays quiet. */
+/* Only the solved tick is coloured, so it stands apart from the closed icon. */
 html[data-dfp] .search-container .fps-result .topic-status .d-icon-far-square-check,
 html[data-dfp] .search-container .fps-result .topic-status .d-icon-square-check {
-  color: var(--dfp-solved);
+  color: var(--dfp-solved-on-tint);
 }
 
 /* ── Age ────────────────────────────────────────────────────────────────
- * Written by discourse/modules/search-signals.ts, which only marks results two
- * years or older. Deliberately a chip rather than a colour on the whole row:
- * old is not the same as wrong, and half of these results are old. */
+ * Added by search-signals.ts to results two years old or more. */
 
 html[data-dfp] .dfp-search-age {
   display: inline-block;
@@ -80,7 +60,7 @@ html[data-dfp] .dfp-search-age {
   border: 1px solid color-mix(in oklab, var(--dfp-warning) 34%, transparent);
   border-radius: var(--dfp-r-pill, 999px);
   background: var(--dfp-warning-soft);
-  color: var(--dfp-warning);
+  color: var(--dfp-warning-on-tint);
   font-size: var(--dfp-fs-xs);
   font-weight: var(--dfp-fw-medium);
   white-space: nowrap;
@@ -99,12 +79,160 @@ html[data-dfp] .search-container .search-header h1 {
   letter-spacing: var(--dfp-track-title);
 }
 
-/* The term echoed back in the heading carries a `<mark>`; it takes the same
- * pair base.css defines for highlights in posts rather than the UA default,
- * which renders black-on-blue here. */
+/* The searched term in the heading, coloured like base.css's post highlights. */
 html[data-dfp] .search-container .search-header mark {
   background: var(--dfp-mark-bg);
   color: var(--dfp-mark-fg);
   border-radius: var(--dfp-r-xs);
   padding-inline: 3px;
+}
+
+/* The enhanced layout adds its own nodes; Ember's native nodes stay where they are. */
+html[data-dfp] .search-container .fps-result[data-dfp-search-layout] {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: var(--dfp-s-3);
+  padding: var(--dfp-s-4) var(--dfp-s-2);
+}
+
+html[data-dfp] .fps-result[data-dfp-search-layout] .author {
+  margin: 0;
+  inline-size: 36px;
+}
+
+html[data-dfp] .fps-result[data-dfp-search-layout] .author img {
+  inline-size: 36px;
+  block-size: 36px;
+}
+
+html[data-dfp] .fps-result[data-dfp-search-layout] .fps-topic {
+  min-inline-size: 0;
+}
+
+html[data-dfp] .fps-result[data-dfp-search-layout] .search-category,
+html[data-dfp] .dfp-search-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dfp-s-2);
+}
+
+html[data-dfp] .fps-result[data-dfp-search-layout] .search-category {
+  margin-block-start: var(--dfp-s-2);
+}
+
+html[data-dfp] .dfp-search-meta {
+  color: var(--dfp-text-3);
+  font-size: var(--dfp-fs-xs);
+  line-height: var(--dfp-lh-body);
+}
+
+html[data-dfp] .dfp-search-meta .dfp-search-age {
+  margin: 0;
+}
+
+html[data-dfp] .dfp-search-meta .dfp-search-solved {
+  color: var(--dfp-solved-on-tint);
+  font-weight: var(--dfp-fw-semibold);
+}
+
+html[data-dfp] .fps-result[data-dfp-search-layout] .blurb {
+  margin-block-start: var(--dfp-s-2);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+/* Hidden, not removed, since other code reads them; copies sit in the meta line. */
+html[data-dfp] .fps-result[data-dfp-search-layout] .blurb .date,
+html[data-dfp] .fps-result[data-dfp-search-layout] .blurb .dfp-search-age {
+  display: none;
+}
+
+html[data-dfp] .dfp-search-filters,
+html[data-dfp] .dfp-search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dfp-s-2);
+  margin-block-start: var(--dfp-s-3);
+}
+
+html[data-dfp] .dfp-search-filters {
+  padding-block: var(--dfp-s-2);
+  border-block-start: 1px solid var(--dfp-border);
+}
+
+html[data-dfp] .dfp-search-filter,
+html[data-dfp] .dfp-search-preview {
+  min-block-size: 36px;
+  padding: var(--dfp-s-2) var(--dfp-s-3);
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp] .dfp-search-filter[aria-pressed="true"] {
+  color: var(--dfp-accent-on-tint);
+  background: var(--dfp-accent-soft);
+  border-color: var(--dfp-accent);
+}
+
+@media (max-width: 600px) {
+  html[data-dfp] .search-container .fps-result[data-dfp-search-layout] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html[data-dfp] .fps-result[data-dfp-search-layout] .author {
+    display: none;
+  }
+}
+
+
+/* ── Advanced filters ───────────────────────────────────────────────────── */
+
+html[data-dfp] .search-advanced-options .control-group {
+  margin-block-end: var(--dfp-s-4);
+}
+
+html[data-dfp] .search-advanced-options .control-label {
+  display: block;
+  margin-block-end: var(--dfp-s-2);
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-medium);
+}
+
+/* ── Posted: before/after + date ────────────────────────────────────────
+ * controls.css skips date inputs; color-scheme themes the native picker. */
+html[data-dfp] .search-advanced-options .advanced-search-posted-date .controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dfp-s-2);
+}
+
+html[data-dfp] .search-advanced-options input[type="date"] {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  block-size: 36px;
+  padding: var(--dfp-s-2) var(--dfp-s-3);
+  background: var(--dfp-surface-2);
+  border: 1px solid var(--dfp-border);
+  border-radius: var(--dfp-r-sm);
+  color: var(--dfp-text);
+  font: inherit;
+  font-size: var(--dfp-fs-sm);
+  color-scheme: dark;
+  transition:
+    border-color var(--dfp-dur-1) var(--dfp-ease),
+    box-shadow var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme="light"] .search-advanced-options input[type="date"] {
+  color-scheme: light;
+}
+
+html[data-dfp] .search-advanced-options input[type="date"]:focus {
+  outline: none;
+  border-color: var(--dfp-accent);
+  box-shadow: 0 0 0 3px var(--dfp-accent-soft);
 }

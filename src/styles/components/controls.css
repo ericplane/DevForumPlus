@@ -28,15 +28,7 @@ html[data-dfp] .btn-default:hover {
   border-color: var(--dfp-border-strong);
 }
 
-/* Filled buttons use `--dfp-accent-strong`, not `--dfp-accent`.
- *
- * The plain accent is tuned to read as a link on a dark surface, so it is
- * bright enough that white text fails against it and `--dfp-accent-fg`
- * resolves to near-black. That is contrast-correct and looks wrong: a cyan
- * button with black text is the one element that refuses to sit in a dark UI.
- * accent-strong is the darkest step of the same hue that clears 4.5:1 against
- * white (measured 4.70:1), so the button reads as light-on-dark like
- * everything else. */
+/* accent-strong, not accent: the plain accent is too bright for white text. */
 html[data-dfp] .btn-primary {
   background: var(--dfp-accent-strong);
   color: var(--dfp-on-accent);
@@ -58,9 +50,7 @@ html[data-dfp] .btn-flat {
   background: transparent;
 }
 
-/* Icon-only buttons carry no text to inherit colour from, so without this
- * they fall back to whatever Discourse set and disappear against the theme.
- * Pairs with the `fill: currentColor` rule in base.css. */
+/* Icon-only buttons; base.css fills icons with this colour. */
 html[data-dfp] .btn.no-text,
 html[data-dfp] .btn.btn-icon {
   color: var(--dfp-text-2);
@@ -129,10 +119,6 @@ html[data-dfp] .search-menu .results .search-result-topic .topic-title {
 
 /* ── Select kit (Discourse's dropdown component) ───────────────────────── */
 
-/* The category and tag drops in the list controls are <details>/<summary>
- * pairs. Left with only input-ish styling they read as empty text fields
- * sitting next to the nav pills. They are buttons, so make them look like
- * the other buttons in that row. */
 html[data-dfp] .select-kit .select-kit-header {
   background: var(--dfp-surface-2);
   border: 1px solid var(--dfp-border);
@@ -154,24 +140,7 @@ html[data-dfp] .select-kit .select-kit-header:hover {
   color: var(--dfp-text);
 }
 
-/* No rotation — Discourse swaps caret-right for caret-down itself, so rotating
- * on top of that points the open-state caret sideways. See chrome.css. */
-html[data-dfp] .select-kit .select-kit-header .caret-icon {
-  color: var(--dfp-text-3);
-  transform: none;
-}
-
-/* A dropdown is a popover, so it gets the popover treatment.
- *
- * This rule used to say `--dfp-surface-3` at `--dfp-r-md` with `--dfp-e-2`,
- * while `.menu-panel`, `.fk-d-menu` and the modals below all used
- * `--dfp-surface-2` at `--dfp-r-lg` with `--dfp-e-3`. Measured on the /top
- * period chooser: the panel painted #25282e — the lightest surface in the
- * ramp — floating over a #0c0e14 page, so it read as a brighter, flatter,
- * squarer box than every other overlay in the product.
- *
- * Nothing justified the split; it was two rules written at different times.
- * One treatment for anything that floats. */
+/* Same treatment as every other popover. */
 html[data-dfp] .select-kit .select-kit-body {
   background: var(--dfp-surface-2);
   border: 1px solid var(--dfp-border-strong);
@@ -180,8 +149,7 @@ html[data-dfp] .select-kit .select-kit-body {
   overflow: hidden;
 }
 
-/* Rows sit inside a rounded panel, so the collection needs a little inset or
- * the first and last row corners collide with the panel's radius. */
+/* Inset so the row corners clear the panel's radius. */
 html[data-dfp] .select-kit .select-kit-collection {
   padding: var(--dfp-s-1);
 }
@@ -198,9 +166,6 @@ html[data-dfp] .select-kit .select-kit-row.is-highlighted {
   background: var(--dfp-surface-3);
 }
 
-/* The current choice needs to be findable at a glance without competing with
- * the hover state — hence the accent tint plus an accent label, rather than a
- * heavier background that would read as "hovered". */
 html[data-dfp] .select-kit .select-kit-row.is-selected {
   background: var(--dfp-accent-soft);
   color: var(--dfp-text);
@@ -211,13 +176,7 @@ html[data-dfp] .select-kit .select-kit-row.is-selected.is-highlighted {
 }
 
 /* ── Period chooser (/top) ───────────────────────────────────────────────
- * Discourse styles this one as a heading rather than as a menu: measured at
- * 17.2px / weight 700 per row, against ~13px everywhere else, inside a panel
- * with 5px of padding. That is why it looked like a different component from
- * the rest of the dropdowns — because it was styled like one.
- *
- * Each row is `.date-section` (the period name) plus `.top-date-string` (the
- * range it covers), so the name carries the weight and the range recedes. */
+ * Each row is a period name (`.date-section`) and its range (`.top-date-string`). */
 
 html[data-dfp] .select-kit.period-chooser .select-kit-row {
   gap: var(--dfp-s-2);
@@ -239,12 +198,7 @@ html[data-dfp] .select-kit.period-chooser .date-section {
   font-weight: var(--dfp-fw-medium);
 }
 
-/* Discourse's own rule for this is
- *   .select-kit.dropdown-select-box.period-chooser .period-chooser-row .top-date-string
- * which is six classes. A shorter selector loses on specificity and the range
- * keeps `--primary-med-or-secondary-high` — readable, but the same weight as
- * the period name, which defeats the hierarchy. Matched class-for-class plus
- * the `html` element so it wins by one. */
+/* Same shape as Discourse's rule, so this one wins. */
 html[data-dfp]
   .select-kit.dropdown-select-box.period-chooser
   .period-chooser-row
@@ -254,35 +208,18 @@ html[data-dfp]
   font-weight: var(--dfp-fw-normal);
 }
 
-/* The header button shows the same pair, and needs the same hierarchy. */
 html[data-dfp] .period-chooser-header .selected-name .top-date-string {
   color: var(--dfp-text-3);
   font-size: var(--dfp-fs-xs);
   font-weight: var(--dfp-fw-normal);
 }
 
-/* ── Menus, modals, popovers ────────────────────────────────────────────
- * All three share one treatment: raised surface, stronger border, real
- * shadow, and a scale-from-origin entrance that reads as "this came from
- * the thing you clicked". */
+/* ── Menus, modals, popovers ────────────────────────────────────────────── */
 
-/* One painted surface per popover.
- *
- * This is what the user card's corners were about, and it was never the card.
- * Discourse nests three boxes: `.fk-d-menu` (the popover), an inner
- * `.fk-d-menu__inner-content`, and then the card itself. All three painted a
- * background and a border, and the middle one measured 10px wider than the card
- * on every side, in the *page* colour, at 8px radius against the other two at
- * 16px — so its darker, tighter corners peeked out around the card's rounded
- * ones at all four corners.
- *
- * Rounding the card harder could never fix that, because the artefact was
- * behind it. The rule is: the outermost element owns the surface, border,
- * radius and shadow; everything nested inside it is transparent. */
+/* The outermost popover element owns the surface; anything nested is transparent. */
 
 html[data-dfp] .menu-panel,
 html[data-dfp] .fk-d-menu,
-html[data-dfp] .modal-inner-container,
 html[data-dfp] .d-modal__container {
   background: var(--dfp-surface-2);
   border: 1px solid var(--dfp-border-strong);
@@ -299,8 +236,7 @@ html[data-dfp] .fk-d-menu__inner-content {
   overflow: hidden;
 }
 
-/* Cards render inside that wrapper, so they must not paint a second surface —
- * doubling the border was also why the popover had two visible edges. */
+/* Cards inside a popover paint no surface of their own. */
 html[data-dfp] .fk-d-menu .user-card,
 html[data-dfp] .fk-d-menu .group-card,
 html[data-dfp] .menu-panel .user-card,
@@ -310,12 +246,7 @@ html[data-dfp] .menu-panel .group-card {
   box-shadow: none;
 }
 
-/* Standalone (not inside a popover) they still need their own surface — but
- * only when actually shown. Discourse leaves an unopened card stub in the DOM
- * on profile pages, and this rule was painting it as a stray 2px bar across the
- * page. `.show` is the class Discourse adds when the card is displayed, so it
- * is the right discriminator; a `:has()` content check was not enough because
- * the stub does contain an empty `.card-content`. */
+/* Standalone cards, once shown: Discourse leaves an empty card stub in the page. */
 html[data-dfp] .user-card.show,
 html[data-dfp] .group-card.show {
   background: var(--dfp-surface-2);
@@ -344,7 +275,6 @@ html[data-dfp] .group-card.show {
   }
 }
 
-html[data-dfp] .modal-backdrop,
 html[data-dfp] .d-modal__backdrop {
   background: color-mix(in oklab, var(--dfp-bg) 72%, transparent);
   backdrop-filter: blur(3px);
@@ -362,12 +292,7 @@ html[data-dfp] .avatar-flair {
   border-radius: var(--dfp-r-full);
 }
 
-/* Tags are outlined where categories are filled.
- *
- * Both were filled pills before, which made a category and a tag look like the
- * same kind of thing at a glance — you had to read them to tell which was
- * which. Filled = the one place this topic lives; outlined = the several
- * labels it happens to carry. The shape does the explaining. */
+/* Tags are outlined; categories are filled. */
 html[data-dfp] .discourse-tag {
   border-radius: var(--dfp-r-full);
   padding: 2px var(--dfp-s-2);
@@ -407,20 +332,27 @@ html[data-dfp] .alert-danger {
   background: var(--dfp-danger-soft);
 }
 
+/* The plain accent is too faint on the red tint. */
+html[data-dfp] :is(.alert-error, .alert-danger) a {
+  color: var(--dfp-accent-on-tint);
+}
+
 /* ── Composer ───────────────────────────────────────────────────────────── */
 
 html[data-dfp] #reply-control {
   background: var(--dfp-surface-1);
   border-top: 1px solid var(--dfp-border-strong);
   box-shadow: var(--dfp-e-3);
-  /* Stated, because the collapsed states below inherit it and nothing else.
-   * Measured without this: `color` resolved to rgb(12,14,20) — the page
-   * background — on a rgb(20,23,28) bar. */
+  /* The collapsed states inherit this colour. */
   color: var(--dfp-text-2);
 }
 
-/* Rounded where it meets the page. The composer slides up over the topic and
- * previously met it on a hard full-width edge. */
+/* Closed, the panel is still a 0px bar at the bottom, so its border would show. */
+html[data-dfp] #reply-control.closed {
+  border: 0;
+  box-shadow: none;
+}
+
 html[data-dfp] #reply-control.open,
 html[data-dfp] #reply-control.saving,
 html[data-dfp] #reply-control.draft {
@@ -429,28 +361,12 @@ html[data-dfp] #reply-control.draft {
 }
 
 /* ── Preview hidden ───────────────────────────────────────────────────────
- * Discourse keeps the editor exactly where it was and lets the right half of
- * the panel go, so the narrowed composer hugs the left edge of the column —
- * measured: composer left 733, column left 733, 757px wide under a 1080px
- * column. It is centred instead, but Discourse sets that margin with
- * `!important`, so the rule lives in overrides/hard.css (entry 10) with the
- * other quarantined ones. */
+ * Centred by rule 10 in overrides/hard.css: Discourse sets the margin with !important. */
 
 /* ── Fullscreen ───────────────────────────────────────────────────────────
- * Discourse zeroes the header's bottom margin here and gives the preview a
- * `margin-top: 1%`, so the header's divider ran straight into the top of the
- * editor frame while the preview started lower than the editor beside it
- * (measured: `.reply-to` margin-bottom 0, preview margin 1% 0 0 16px). Both
- * panes now share the editor's top edge, with the same breathing room under
- * the header as the docked panel; and a panel that fills the screen has no
- * corners to round. */
+ * Discourse gives the preview a top margin here; both panes start level. */
 html[data-dfp] #reply-control.fullscreen {
   border-radius: 0;
-}
-
-html[data-dfp] #reply-control.fullscreen .reply-to {
-  padding-block-end: var(--dfp-s-3);
-  margin-block-end: var(--dfp-s-3);
 }
 
 html[data-dfp] #reply-control.fullscreen .d-editor-preview-wrapper {
@@ -458,19 +374,7 @@ html[data-dfp] #reply-control.fullscreen .d-editor-preview-wrapper {
 }
 
 /* ── Collapsed states ─────────────────────────────────────────────────────
- *
- * Two of them. While a post is being sent (`.saving`) and while the composer
- * is minimised (`.draft`), Discourse shrinks #reply-control to a 40px bar with
- * one line in it: "Saving" and a spinner, or a share icon and the title of
- * what is being answered. Measured with a reply composer forced into each
- * state: the line takes its colour from #reply-control, which was the page
- * background — black on black, so the bar read as empty for the second or two
- * the post took to send, and "Draft in progress" was a blank strip with two
- * icons at the far end. Every other element in the composer states its own
- * colour, which is why nothing else was affected.
- *
- * The spinner's ring is `border: 4px solid` with the right side transparent,
- * so it was invisible for the same reason: currentColor. */
+ * The bars shown while saving (`.saving`) and minimised (`.draft`). */
 html[data-dfp] #reply-control .saving-text,
 html[data-dfp] #reply-control .draft-text {
   align-items: center;
@@ -485,9 +389,7 @@ html[data-dfp] #reply-control .saving-text .spinner {
   border-color: var(--dfp-accent) transparent var(--dfp-accent) var(--dfp-accent);
 }
 
-/* Block in stock, so the icon and the title were not on one baseline and a
- * long title had nowhere to go. Clicking it reopens the composer, which the
- * hover now says. */
+/* Clicking the bar reopens the composer. */
 html[data-dfp] #reply-control.draft .draft-text {
   display: flex;
   min-inline-size: 0;
@@ -508,52 +410,49 @@ html[data-dfp] #reply-control.draft .draft-text:hover {
 }
 
 /* ── The editor frame ─────────────────────────────────────────────────────
- *
- * One frame, not two. Stock stacks them: `.d-editor-textarea-wrapper` carries a
- * border at --dfp-bg, and the textarea inside carries its own border on
- * --dfp-surface-2 — so the toolbar and the writing area read as two boxes with
- * a seam between them. Worse, the radii were inverted: 4px on the wrapper
- * against 8px on the children, which puts a rounder corner inside a sharper one.
- *
- * The wrapper becomes the only frame and the textarea gives up its chrome. */
+ * The wrapper is the one frame; the toolbar keeps its height and the input gives way.
+ * It must not clip: Discourse positions the validation tip from inside it. */
 html[data-dfp] #reply-control .d-editor-textarea-wrapper {
   background: var(--dfp-surface-2);
   border: 1px solid var(--dfp-border);
   border-radius: var(--dfp-r-md);
-  /* Clips the toolbar's top corners to the frame's curve. */
-  overflow: hidden;
   transition:
     border-color var(--dfp-dur-1) var(--dfp-ease),
     box-shadow var(--dfp-dur-1) var(--dfp-ease);
 }
 
+html[data-dfp] #reply-control .d-editor-button-bar__wrap {
+  flex: none;
+}
+
+html[data-dfp] #reply-control .d-editor-textarea-wrapper > :is(.d-editor-input, .ProseMirror-container) {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+
+/* Same size as the preview, so lines wrap the same in both panes. */
 html[data-dfp] #reply-control .d-editor-input {
   background: transparent;
   border: 0;
   border-radius: 0;
   padding: var(--dfp-s-3);
   color: var(--dfp-text);
+  font-size: var(--dfp-fs-md);
   line-height: var(--dfp-lh-body);
 }
 
-/* Discourse marks focus by turning the whole frame its tertiary blue, which on
- * a 700px panel is a lot of saturated edge for something that is merely "the
- * cursor is in here". The border is mixed back toward the resting border colour
- * so it reads as a lit edge rather than a highlighter, and the ring carries the
- * rest of the signal. `:focus-within`, because the element that actually takes
- * focus is the textarea inside the frame. */
+/* :focus-within, since focus lands on the textarea inside the frame. */
 html[data-dfp] #reply-control .d-editor-textarea-wrapper:focus-within {
   border-color: color-mix(in oklab, var(--dfp-accent) 55%, var(--dfp-border));
   box-shadow: 0 0 0 3px var(--dfp-accent-soft);
 }
 
 /* ── Toolbar ──────────────────────────────────────────────────────────────
- * Matched to the post action bar: same square targets, same radius, same hover
- * film. Two bars of icon buttons in one product should not disagree. */
+ * Matches the post action bar, with buttons at the stock 30px. */
 
 html[data-dfp] #reply-control .d-editor-button-bar {
   gap: 2px;
-  padding: var(--dfp-s-1) var(--dfp-s-2);
+  padding: var(--dfp-s-1) 6px;
   border-block-end: 1px solid var(--dfp-border);
   background: color-mix(in oklab, var(--dfp-text) 3%, transparent);
 }
@@ -562,25 +461,48 @@ html[data-dfp] .d-editor-button-bar .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-inline-size: var(--dfp-s-6);
-  min-block-size: var(--dfp-s-6);
-  padding: var(--dfp-s-2);
+  flex: none;
+  inline-size: 30px;
+  block-size: 30px;
+  padding: 0;
   border-radius: var(--dfp-r-xs);
   color: var(--dfp-text-3);
 }
 
-/* Same reason as the post action bar: `--dfp-surface-3` is #ffffff in the light
- * theme, identical to the composer behind it, so this hover — the only signal
- * that the toolbar is interactive — was invisible there. */
+/* Mixed from the text colour, since surface-3 matches the composer on light. */
 html[data-dfp] .d-editor-button-bar .btn:hover {
   color: var(--dfp-text);
   background: color-mix(in oklab, var(--dfp-text) 9%, transparent);
 }
 
+/* The markdown / rich-text switch at the start of the bar. */
+html[data-dfp] .composer-toggle-switch {
+  flex: none;
+  margin-inline-start: 2px;
+}
+
+html[data-dfp] .composer-toggle-switch__slider {
+  background: color-mix(in oklab, var(--dfp-text) 9%, transparent);
+  border-radius: var(--dfp-r-full);
+}
+
+html[data-dfp] .composer-toggle-switch__slider::before {
+  background: var(--dfp-surface-3);
+  border-radius: var(--dfp-r-full);
+  box-shadow: var(--dfp-e-1);
+}
+
+html[data-dfp] .composer-toggle-switch :is(.composer-toggle-switch__left-icon, .composer-toggle-switch__right-icon) {
+  color: var(--dfp-text-3);
+}
+
+html[data-dfp] .composer-toggle-switch.--markdown .composer-toggle-switch__left-icon,
+html[data-dfp] .composer-toggle-switch.--rte .composer-toggle-switch__right-icon {
+  color: var(--dfp-text);
+}
+
 /* ── Preview ──────────────────────────────────────────────────────────────
- * A sibling of the writing area, so it takes the same frame. Stock gives it no
- * padding at all, which left rendered text sitting flush against its own edge
- * while the textarea beside it was comfortably inset. */
+ * Framed like the writing area beside it. */
 html[data-dfp] #reply-control .d-editor-preview-wrapper {
   background: var(--dfp-surface-2);
   border: 1px solid var(--dfp-border);
@@ -591,101 +513,33 @@ html[data-dfp] #reply-control .d-editor-preview-wrapper {
 }
 
 /* ── Header ───────────────────────────────────────────────────────────────
- *
- * Stock is a row of three things that do not know each other: the topic title
- * as a link in the accent blue (the loudest colour on the panel, on the one
- * line that is context rather than an action), a reply-type chooser wearing
- * DFP's form-widget surface as a small bordered circle, and two bare chevrons
- * at the far end. Measured on a reply: title link rgb(55,179,255) at 13px,
- * chooser 24px with a 1px border, the whole row 38px tall.
- *
- * Now it reads as a title bar. A muted uppercase label says what the panel is
- * doing — "REPLYING TO" is drawn here, since Discourse renders nothing for a
- * reply beyond the title; for a new topic, message or edit Discourse's own
- * `.action-title` text is kept and takes the same treatment — the topic title
- * follows in the text colour at semibold, and the controls become the quiet
- * 28px icon buttons every other DFP bar uses. */
+ * One short row: the action menu trigger and `.composer-controls`. */
 
 html[data-dfp] #reply-control .reply-to {
   align-items: center;
   gap: var(--dfp-s-3);
-  padding-block: 2px var(--dfp-s-3);
-  margin-block-end: var(--dfp-s-3);
-  border-block-end: 1px solid var(--dfp-border);
+  margin-block-end: var(--dfp-s-2);
   color: var(--dfp-text-2);
   font-size: var(--dfp-fs-sm);
 }
 
-html[data-dfp] #reply-control .reply-details {
-  display: flex;
-  align-items: center;
-  gap: var(--dfp-s-2);
-  flex: 1 1 auto;
-  min-inline-size: 0;
-}
-
-/* `.action-title` is the label only when it holds words. On a reply it holds
- * the topic link instead (measured: the whole title went uppercase the first
- * time this rule was not scoped), so there the label is drawn and the element
- * is just the link's flex container. */
-html[data-dfp] #reply-control .reply-details::before,
-html[data-dfp] #reply-control:not(.composer-action-reply) .reply-details .action-title {
-  color: var(--dfp-text-3);
-  font-size: var(--dfp-fs-xs);
-  font-weight: var(--dfp-fw-medium);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  flex: 0 0 auto;
-}
-
-html[data-dfp] #reply-control.composer-action-reply .reply-details::before {
-  content: "Replying to";
-}
-
-html[data-dfp] #reply-control.composer-action-reply .reply-details .action-title {
-  display: flex;
-  align-items: center;
-  gap: var(--dfp-s-2);
-  min-inline-size: 0;
-}
-
-/* The stock reply icon that sat before the title: the label says it now. */
-html[data-dfp] #reply-control .reply-details > .d-icon {
-  display: none;
-}
-
-html[data-dfp] #reply-control .reply-details .topic-link,
-html[data-dfp] #reply-control .reply-details a:not(.btn) {
+html[data-dfp] #reply-control .composer-actions-trigger {
+  block-size: 32px;
+  padding: 0 var(--dfp-s-3);
+  background: color-mix(in oklab, var(--dfp-text) 6%, transparent);
+  border: 0;
+  border-radius: var(--dfp-r-sm);
   color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
   font-weight: var(--dfp-fw-semibold);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: color var(--dfp-dur-1) var(--dfp-ease);
 }
 
-html[data-dfp] #reply-control .reply-details .topic-link:hover,
-html[data-dfp] #reply-control .reply-details a:not(.btn):hover {
-  color: var(--dfp-accent);
+html[data-dfp] #reply-control .composer-actions-trigger:hover {
+  background: color-mix(in oklab, var(--dfp-text) 12%, transparent);
 }
 
-/* The reply-type chooser (reply / new linked topic / message) is a select-kit,
- * so the generic form-widget surface reached it. A control in a title bar is
- * a quiet icon, not a bordered circle. */
-html[data-dfp] #reply-control .composer-action-title .select-kit-header {
-  inline-size: 24px;
-  block-size: 24px;
-  padding: 0;
-  justify-content: center;
-  background: transparent;
-  border-color: transparent;
-  border-radius: var(--dfp-r-xs);
+html[data-dfp] #reply-control .composer-actions-trigger .d-icon {
   color: var(--dfp-text-3);
-}
-
-html[data-dfp] #reply-control .composer-action-title .select-kit-header:hover {
-  background: color-mix(in oklab, var(--dfp-text) 9%, transparent);
-  color: var(--dfp-text);
 }
 
 html[data-dfp] #reply-control .composer-controls {
@@ -709,11 +563,7 @@ html[data-dfp] #reply-control .composer-controls .btn:hover {
   color: var(--dfp-text);
 }
 
-/* ── New-topic fields ─────────────────────────────────────────────────────
- * The title is the most consequential thing typed into the composer and it
- * was the smallest-looking: a 36px field at 4px radius beside two 36px
- * choosers at 8px, the three of them in three different rhythms. One
- * radius, one gap, and the title carries weight. */
+/* ── New-topic fields ───────────────────────────────────────────────────── */
 
 html[data-dfp] #reply-control .title-and-category {
   gap: var(--dfp-s-2);
@@ -736,10 +586,13 @@ html[data-dfp] #reply-control .mini-tag-chooser .select-kit-header {
   block-size: 36px;
 }
 
+/* A multi-select's root paints the page colour behind its header. */
+html[data-dfp] #reply-control .composer-fields .multi-select {
+  background: transparent;
+}
+
 /* ── Preview ──────────────────────────────────────────────────────────────
- * The right-hand pane is blank until the first keystroke, and blank it is
- * just a second dark rectangle. One word in the corner names it, and goes
- * the moment there is anything to preview. */
+ * Labels the empty pane until there is something to preview. */
 html[data-dfp] #reply-control .d-editor-preview:empty::before {
   content: "Preview";
   color: var(--dfp-text-3);
@@ -749,63 +602,86 @@ html[data-dfp] #reply-control .d-editor-preview:empty::before {
   text-transform: uppercase;
 }
 
-/* ── Footer ─────────────────────────────────────────────────────────────── */
-
-html[data-dfp] #reply-control .submit-panel {
-  gap: var(--dfp-s-3);
-  padding-block-start: var(--dfp-s-2);
+/* ── Discourse's own notices ──────────────────────────────────────────────
+ * `.composer-popup` (similar topics, education messages) gets one popover surface. */
+html[data-dfp] #reply-control .composer-popup {
+  background: var(--dfp-popover);
+  border: 1px solid var(--dfp-border);
+  border-radius: var(--dfp-r-md);
+  box-shadow: var(--dfp-e-2);
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
 }
 
-/* Hide-preview, at the far right: the same quiet square as the header's
- * controls, instead of a stock button with its own padding and colour. */
-html[data-dfp] #reply-control .submit-panel .toggle-preview {
-  inline-size: 32px;
-  block-size: 32px;
-  padding: 0;
+/* Covers the preview pane, inset to its frame; 72px clears the rows above it. */
+html[data-dfp].desktop-view #reply-control .composer-popup {
+  inset-block: 72px 63px;
+  inset-inline-end: 20px;
+  max-block-size: none;
+}
+
+/* Hides the preview text that would show round the notice. */
+html[data-dfp].desktop-view #reply-control:has(.composer-popup) .d-editor-preview {
+  visibility: hidden;
+}
+
+/* The sticky "esc ✕", backed with the panel's colour rather than the page's. */
+html[data-dfp] #reply-control .composer-popup .close {
+  margin: var(--dfp-s-1);
+  background: var(--dfp-popover);
   border-radius: var(--dfp-r-xs);
   color: var(--dfp-text-3);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
 }
 
-html[data-dfp] #reply-control .submit-panel .toggle-preview:hover {
-  background: color-mix(in oklab, var(--dfp-text) 9%, transparent);
+html[data-dfp] #reply-control .composer-popup .close:hover {
   color: var(--dfp-text);
 }
+
+html[data-dfp] #reply-control .composer-popup__content {
+  padding: 0 var(--dfp-s-5) var(--dfp-s-5);
+}
+
+html[data-dfp] #reply-control .composer-popup h3 {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-md);
+}
+
+/* The forum's similar-topics list wins; this covers DFP's answer arriving first. */
+html[data-dfp] #reply-control:has(.composer-popup.similar-topics) .dfp-dupes {
+  display: none;
+}
+
+/* ── Room for DFP's own notices ───────────────────────────────────────────
+ * The panel grows for DFP's notices, so the editor keeps its height. */
+html[data-dfp] #reply-control.open:has(.dfp-draft) {
+  min-block-size: 20rem;
+}
+
+html[data-dfp] #reply-control.open:has(.dfp-dupes):not(:has(.composer-popup.similar-topics)) {
+  min-block-size: 34rem;
+}
+
+/* ── Footer ─────────────────────────────────────────────────────────────── */
 
 html[data-dfp] #reply-control .submit-panel .save-or-cancel {
   display: flex;
   align-items: center;
-  gap: var(--dfp-s-3);
+  gap: var(--dfp-s-2);
 }
 
-/* Close is an escape hatch, not a peer of Reply. It was rendering at the same
- * weight as the primary button beside it. */
-html[data-dfp] #reply-control .submit-panel .cancel {
-  color: var(--dfp-text-3);
-  font-size: var(--dfp-fs-sm);
+html[data-dfp] #reply-control .discard-button {
+  color: var(--dfp-text-2);
+  font-weight: var(--dfp-fw-medium);
   transition: color var(--dfp-dur-1) var(--dfp-ease);
 }
 
-html[data-dfp] #reply-control .submit-panel .cancel:hover {
+html[data-dfp] #reply-control .discard-button:hover {
   color: var(--dfp-text);
 }
 
-/* The drag handle. Discourse builds this as a neutral track with a small pill
- * on it (`::before`, 22.5×3px) — but the track was resolving to a solid
- * --dfp-accent bar 11px tall running the full width of the composer, easily the
- * loudest thing on screen, while the pill itself was transparent and therefore
- * invisible. The retargeting that gives Discourse its colours reaches this one
- * badly, so both ends are stated here: no track at all, a visible handle.
- *
- * "No track" is a correction of an earlier "quiet track": the track carried a
- * full-width hairline under it, and the panel's own top edge is a 1px border
- * that turns the 16px corners while a child's border runs straight and stops
- * short of them (measured: grippie 1475px wide with a 1px bottom border,
- * `.reply-to` below it 1460px with another). Two lines of different lengths
- * eight pixels apart, and the corners looked cut. One edge — the panel's —
- * and one inset divider — the header's — is the whole rhythm now.
- *
- * The pill also drops Discourse's `border-top: 3px double` in the tertiary
- * blue, which sat on top of the pill's own fill as a two-tone smear. */
+/* The drag handle: no track, only the pill (`::before`). */
 html[data-dfp] #reply-control .grippie {
   background: transparent;
   border: 0;

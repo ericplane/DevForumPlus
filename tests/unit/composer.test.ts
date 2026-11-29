@@ -4,10 +4,13 @@ import {
   fenceNoteStays,
   fencePaste,
   foldLegacyDraft,
+  fromCodeEditor,
   insideFence,
   luauFence,
-  menuLabel,
+  pastesAsWritten,
   pruneDrafts,
+  readsAsMarkup,
+  replyCount,
   settleSubmit,
   topicOf,
   undoFencedPaste,
@@ -15,18 +18,7 @@ import {
   type ComposerState,
 } from "../../src/isolated/composer";
 
-/**
- * The composer's pure parts.
- *
- * The wiring itself needs a live composer, and its one real bug — bailing on
- * every REPLY because a reply has no title field, so the Luau button and the
- * draft vault only ever worked for new topics — was found by opening one, not
- * by a test. What a test can hold is the logic underneath: which slot a
- * composer's draft lives in and when the store lets go of one, what the Luau
- * button inserts, and the three decisions a paste goes through before it is
- * fenced — is the caret already in a fence, is this Luau at all, and can the
- * fence be undone in place.
- */
+/** The composer's pure helpers. */
 
 let pass = 0;
 let fail = 0;
@@ -42,7 +34,6 @@ const eq = (got: unknown, want: unknown, label: string) =>
 console.log("── topicOf ───────────────────────────────────────────────────────");
 eq(topicOf("/t/scribe-v230/4738905"), "4738905", "slug + id");
 eq(topicOf("/t/scribe-v230/4738905/85"), "4738905", "slug + id + post number");
-// The trap from links.test.ts: a slug-less path must not read the id as a slug.
 eq(topicOf("/t/4738905/85"), "4738905", "slug-less form keeps the topic id");
 eq(topicOf("/t/4738905"), "4738905", "slug-less, no post");
 eq(topicOf("/latest"), null, "a list is not a topic");
@@ -54,13 +45,12 @@ console.log("── draftContext ───────────────�
 eq(draftContext("createTopic", true, "/latest"), "new-topic", "new topic from a list page");
 eq(draftContext("createTopic", true, "/t/slug/99"), "new-topic", "new topic from inside a topic: still one slot");
 eq(draftContext("reply", false, "/t/scribe-v230/4738905/85"), "topic:4738905", "reply keyed by its topic");
-// The composer stays open across navigation, so the caller passes the header
-// link's href rather than the location — but a bare path must still key.
+// The caller passes the header link's href: the composer outlives navigation.
 eq(draftContext("reply", false, "/latest"), "topic:/latest", "reply with no topic in the path keeps a key");
 eq(draftContext("privateMessage", true, "/u/someone/messages"), "pm", "messages share one slot");
 eq(draftContext("edit", false, "/t/slug/99/3"), null, "an edit is never kept");
 eq(draftContext("edit", true, "/t/slug/99"), null, "…even when it is the first post and shows a title");
-// No composer-action class at all: the title field decides, as it did before.
+// No composer-action class: the title field decides.
 eq(draftContext(null, true, "/latest"), "new-topic", "unknown action with a title is a topic");
 eq(draftContext(null, false, "/t/slug/99"), "topic:99", "unknown action without one is a reply");
 
@@ -86,8 +76,6 @@ check(!("topic:10" in capped) && !("topic:13" in capped), "the oldest go first")
 
 console.log("── foldLegacyDraft ───────────────────────────────────────────────");
 const legacy = (over: Record<string, unknown>) => ({ title: "", body: "x".repeat(40), at: now, ...over });
-// The reviewer's case: `null` in the old slot passed `!== undefined` and threw
-// on the destructure, so nothing after it — the key's removal included — ran.
 const nullSlot = (() => {
   try {
     return foldLegacyDraft({}, null);
@@ -154,7 +142,6 @@ check(!wantsLuauFence("local a = 1\nlocal b = 2"), "two lines are not");
 check(!wantsLuauFence("local a = 1\n\n\n\n"), "blank lines do not make up the count");
 check(!wantsLuauFence("```lua\nlocal a = 1\nprint(a)\n```"), "already fenced: left alone");
 check(!wantsLuauFence("~~~\nlocal a = 1\nprint(a)\n~~~"), "…with tildes too");
-// The sniff's own example: a bare `end` proves nothing without an opener.
 check(!wantsLuauFence("read the thread\nto the end please\nand reply there"), "prose with an `end` is not Luau");
 check(!wantsLuauFence("def f(x):\n    for x in y:\n        return line[start:end]"), "Python is not Luau");
 check(!wantsLuauFence("{\n  \"end\": 2,\n  \"function\": \"then\"\n}"), "JSON is not Luau");
@@ -195,25 +182,152 @@ eq(undoFencedPaste(editedInside, p2), null, "editing inside the block does");
 // ── fenceNoteStays ──────────────────────────────────────────────────────────
 
 console.log("── fenceNoteStays ────────────────────────────────────────────────");
-// The floor is a floor, not a ceiling: the note outlives it while nothing has
-// been typed, and an edit inside it does not take the undo away early.
+// The note stays at least the floor, and longer while nothing is typed.
 check(fenceNoteStays(60_000, false), "a minute on, untouched: still up");
 check(fenceNoteStays(1_000, true), "typed after one second: still up until the floor");
 check(!fenceNoteStays(5_000, true), "typed, and the floor passed: gone");
 check(!fenceNoteStays(60_000, true), "typed a minute on: gone");
+
+// ── pastesAsWritten ─────────────────────────────────────────────────────────
+
+/** VS Code's clipboard HTML: a `white-space: pre` wrapper and a div of spans per line. */
+function editorCopy(text: string): string {
+  const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const spaces = (s: string) => {
+    let nbsp = true;
+    return [...s].map((ch) => {
+      if (ch !== " ") { nbsp = false; return ch; }
+      nbsp = !nbsp;
+      return nbsp ? " " : "&#160;";
+    }).join("");
+  };
+  const lines = text.split("\n").map((line) => {
+    if (!line) return "<br>";
+    const spans = line.split(/(\*\*[^*]+\*\*)/).filter(Boolean).map((part) =>
+      /^\*\*[^*]+\*\*$/.test(part)
+        ? `<span style="color: #569cd6;font-weight: bold;">${spaces(escape(part))}</span>`
+        : `<span style="color: #cccccc;">${spaces(escape(part))}</span>`);
+    return `<div>${spans.join("")}</div>`;
+  });
+  return (
+    "<html>\r\n<body>\r\n<!--StartFragment--><meta charset='utf-8'>" +
+    `<div style="color: #cccccc;background-color: #1f1f1f;font-family: Consolas, 'Courier New', monospace;font-weight: normal;font-size: 14px;line-height: 19px;white-space: pre;">` +
+    `${lines.join("")}</div><!--EndFragment-->\r\n</body>\r\n</html>`
+  );
+}
+/** Chrome's clipboard HTML for page text: the computed style, inlined. */
+const pageCopy = (inner: string, whiteSpace = "normal") =>
+  `<meta charset='utf-8'><span style="color: rgb(31, 35, 40); font-family: system-ui; font-size: 14px; font-style: normal; font-weight: 400; white-space: ${whiteSpace}; display: inline !important; float: none;">${inner}</span>`;
+const VSCODE = ["text/plain", "text/html", "vscode-editor-data"];
+const BROWSER = ["text/plain", "text/html"];
+
+const post = [
+  "> **One library that types your data end to end.**",
+  "",
+  '<div align="center">',
+  "",
+  "![hero](upload://94ebJ3aw6M52glDV3bmuye8z2ni.jpeg)",
+  "",
+  "</div>",
+  "",
+  "## Why",
+  "",
+  "- **Typed.** Calls like `data.Coins.Increment(50)` check at compile time.",
+  "- It sits on [ProfileStore](https://devforum.roblox.com/t/profilestore/3190543).",
+  "",
+  '[details="Click to expand"]',
+  "```lua",
+  "local template = { Coins = 0 }",
+  "```",
+  "[/details]",
+].join("\n");
+const twoLines = "local my_var = 5\nprint(my_var * 2)";
+const prose = "Price is 5 * 3 and a_b_c.\n\nSecond paragraph with [brackets], a #hashtag and the __init__ method.";
+
+console.log("── readsAsMarkup ─────────────────────────────────────────────────");
+check(readsAsMarkup(post), "a post's source reads as markdown");
+check(readsAsMarkup("```lua\nprint(1)\n```"), "a code fence");
+check(readsAsMarkup("## Heading"), "a heading");
+check(readsAsMarkup("see [the docs](https://example.com/a_b)"), "a link");
+check(readsAsMarkup("![](upload://abc.png)"), "an image with no alt text");
+check(readsAsMarkup("**Note:** read this"), "bold");
+check(readsAsMarkup("use `task.wait()` instead"), "inline code");
+check(readsAsMarkup("> quoted\nreply"), "a quote");
+check(readsAsMarkup("- one\n- two"), "a list of two");
+check(readsAsMarkup("1. first\n2) second"), "…numbered either way");
+check(readsAsMarkup("| a | b |\r\n|---|---|\r\n| 1 | 2 |"), "a table, CRLF and all");
+check(readsAsMarkup('[details="Summary"]\nhidden\n[/details]'), "Discourse BBCode");
+check(readsAsMarkup("[/quote]"), "…a closing tag alone");
+check(readsAsMarkup("upload://94ebJ3aw6M52glDV3bmuye8z2ni.jpeg"), "an upload reference");
+// Prose that looks like markup by accident: the forum's escapes are right here.
+check(!readsAsMarkup(prose), "prose with a lone star, a bracket, a hashtag and a dunder is not markdown");
+check(!readsAsMarkup("- a single dash line"), "one dash line is not a list");
+check(!readsAsMarkup("2 ** 8 is 256"), "spaced stars are arithmetic, not bold");
+check(!readsAsMarkup("#hashtag at the start of a line"), "a hashtag is not a heading");
+check(!readsAsMarkup("a > b and b < c"), "a comparison is not a quote");
+check(!readsAsMarkup("the list[i] entry of t[1]"), "an index is not a link or BBCode");
+check(!readsAsMarkup(twoLines), "two lines of Luau are not markdown either");
+check(!readsAsMarkup(""), "nothing is nothing");
+
+console.log("── fromCodeEditor ────────────────────────────────────────────────");
+check(fromCodeEditor("<div>x</div>", VSCODE), "VS Code's own clipboard flavour");
+check(fromCodeEditor(editorCopy(twoLines), BROWSER), "…and without it (Firefox cannot see it): the wrapper's white-space: pre");
+check(fromCodeEditor("<div style='white-space:pre'>x</div>"), "single quotes, no spaces, no semicolon");
+check(!fromCodeEditor(pageCopy("text")), "white-space: normal is prose");
+check(!fromCodeEditor(pageCopy("text", "pre-wrap")), "pre-wrap is prose too: chat apps and Docs use it");
+check(!fromCodeEditor(pageCopy("text", "pre-line")), "…and pre-line");
+check(!fromCodeEditor('<span style="font-size:11pt;white-space:pre;white-space:pre-wrap;">Docs</span>'), "Google Docs: the last declaration wins");
+check(!fromCodeEditor('<span style="color: red">a<span style="white-space: pre">b</span></span>'), "the outermost styled element decides");
+check(!fromCodeEditor("<p>no style at all</p>"), "no style, no tell");
+check(!fromCodeEditor(""), "no HTML");
+
+console.log("── pastesAsWritten ───────────────────────────────────────────────");
+// Source whose HTML is only a styled copy: converting would escape it.
+check(pastesAsWritten(post, editorCopy(post), VSCODE), "markdown copied from VS Code");
+check(pastesAsWritten(post, editorCopy(post), BROWSER), "…and in a browser that cannot see VS Code's flavour");
+check(pastesAsWritten(twoLines, editorCopy(twoLines), VSCODE), "code from an editor, with no markdown in it at all");
+check(pastesAsWritten("my_var * 2", editorCopy("my_var * 2"), VSCODE), "…down to one expression");
+check(pastesAsWritten(post, pageCopy(post.replace(/</g, "&lt;"), "pre-wrap"), BROWSER), "markdown shown as plain text on a page");
+check(
+  pastesAsWritten("**Bold** and [a link](https://example.com)", '<div style="white-space: pre-wrap"><span style="font-weight: 700">**Bold**</span> and [a link](https://example.com)</div>', BROWSER),
+  "markdown from a highlighter that is not an editor: its bold is not formatting",
+);
+check(pastesAsWritten("## A\r\n\r\ntext", "<P CLASS=x>## A</P><P>text</P><BR/>", BROWSER), "tags in capitals are the same wrappers");
+check(pastesAsWritten("## Title", "<p class=MsoNormal>## Title<o:p></o:p></p>", BROWSER), "markdown drafted in Word: its o:p is a wrapper");
+// Not source, or more than a copy of the text: the forum converts these.
+check(!pastesAsWritten(prose, pageCopy(prose), BROWSER), "plain prose off a page, stray symbols and all");
+check(!pastesAsWritten("Hello world", "<p>Hello <strong>world</strong></p>", BROWSER), "rich text: bold is formatting");
+check(!pastesAsWritten("see the docs", '<p>see <a href="https://example.com/x">the docs</a></p>', BROWSER), "…a link");
+check(!pastesAsWritten("## not a heading here", "<h2>## not a heading here</h2>", BROWSER), "…a heading, whatever its text says");
+check(!pastesAsWritten("- a\n- b", "<ul><li>a</li><li>b</li></ul>", BROWSER), "…a list");
+check(!pastesAsWritten("a\tb\n1\t2", "<table><tr><td>a</td><td>b</td></tr></table>", BROWSER), "…a table");
+check(!pastesAsWritten("**alt**", '<img src="x.png" alt="**alt**">', BROWSER), "…an image");
+check(!pastesAsWritten(twoLines, `<pre>${twoLines}</pre>`, BROWSER), "a pre: the forum fences it itself");
+check(!pastesAsWritten("`x`", "<code>`x`</code>", BROWSER), "…and code");
+check(
+  !pastesAsWritten("**Bold** text", '<meta charset=\'utf-8\'><b style="font-weight:normal;" id="docs-internal-guid-1"><p dir="ltr"><span style="font-weight:700;white-space:pre;white-space:pre-wrap;">**Bold** text</span></p></b>', BROWSER),
+  "Google Docs wraps its copy in a b",
+);
+check(
+  !pastesAsWritten("## Title", '<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><!--[if gte mso 9]><xml><o:OfficeDocumentSettings/></xml><![endif]--></head><body><p class=MsoNormal>## Title</p></body></html>', BROWSER),
+  "a whole Word document: its office markup is not a wrapper",
+);
+check(!pastesAsWritten("## A", "<section><p>## A</p></section>", BROWSER), "a tag nobody listed counts as formatting");
+check(!pastesAsWritten("## A", "<span-x>## A</span-x>", BROWSER), "…a custom element too");
+check(!pastesAsWritten(post, "", ["text/plain"]), "no HTML: nothing the forum would convert");
+check(!pastesAsWritten("", editorCopy("x"), VSCODE), "no text: nothing to paste");
+check(!pastesAsWritten("  \n", editorCopy("  \n"), VSCODE), "…or only space");
 
 // ── composerState ───────────────────────────────────────────────────────────
 
 console.log("── composerState ─────────────────────────────────────────────────");
 eq(composerState("open composer-action-createTopic ember-view"), "open", "open");
 eq(composerState("fullscreen composer-action-reply show-preview ember-view"), "open", "fullscreen is the same editor, larger");
-// The class string transcribed into tests/visual/fixture.html from the live DOM.
 eq(composerState("saving composer-action-reply show-preview ember-view"), "saving", "saving: the request is out");
 eq(composerState("draft composer-action-reply ember-view"), "draft", "minimised");
 eq(composerState("closed ember-view"), "closed", "closed");
 eq(composerState(""), "closed", "no class at all is closed");
 eq(composerState(undefined), "closed", "no node at all is closed");
-// The state is a whole class, never a prefix: `opened` is not `open`.
 eq(composerState("opened composer-action-reply"), "closed", "a prefix match is not a state");
 
 // ── settleSubmit ────────────────────────────────────────────────────────────
@@ -238,34 +352,35 @@ eq(accepted.spent, "new-topic", "accepted: saving then closed spends the draft")
 eq(accepted.submitted, null, "…and the name is cleared");
 eq(accepted.inFlight, false, "…and nothing is in flight");
 
-// The reviewer's case: a 422 reopens the composer with the text intact, and
-// the copy must still be in the vault when it does.
+// A refused post (422) keeps the draft.
 const refused = run("new-topic", ["saving", "open"]);
 eq(refused.spent, "", "refused: saving then open spends nothing");
 eq(refused.submitted, null, "…and withdraws the name, so a later close keeps the copy");
 eq(run("new-topic", ["saving", "open", "closed"]).spent, "", "…even when the author then gives up and closes");
 eq(run("new-topic", ["saving", "open", "draft", "closed"]).spent, "", "…or minimises first");
 
-// Minimising is not closing, and fullscreen is not either.
 eq(run("topic:99", ["draft"]).spent, "", "minimised spends nothing");
 eq(run("topic:99", ["draft"]).submitted, "topic:99", "…and keeps the name for the close that follows");
 eq(run("topic:99", ["draft", "closed"]).spent, "topic:99", "close from the minimised bar spends a named submit");
 eq(run("topic:99", ["open", "open"]).spent, "", "fullscreen toggles (open → open) spend nothing");
 eq(run("topic:99", ["open", "open"]).submitted, "topic:99", "…and keep the name");
 
-// Both class flips landing in one observer callback, which reads only `closed`.
+// Both class flips can land in one observer callback, which sees only `closed`.
 eq(run("pm", ["closed"]).spent, "pm", "a close that never showed saving still spends");
 
 // Steady states are no-ops; the step is safe to run on every mutation.
 eq(run(null, ["open", "open", "closed", "closed", "saving", "open"]).spent, "", "nothing named, nothing spent");
 eq(run(null, ["saving", "open"]).inFlight, false, "an unnamed save still settles");
 
-// ── menuLabel ───────────────────────────────────────────────────────────────
+// ── replyCount ──────────────────────────────────────────────────────────────
 
-console.log("── menuLabel ─────────────────────────────────────────────────────");
-eq(menuLabel("toggle-spreadsheet"), "Insert table", "the table builder's id, mapped");
-eq(menuLabel("Hide Details"), "Hide Details", "a translated name passes through");
-eq(menuLabel("insert_footnote"), "Insert footnote", "an untranslated id is humanised");
+console.log("── replyCount ────────────────────────────────────────────────────");
+// similar_to.json reports posts_count, which includes the opening post.
+eq(replyCount(1), null, "an unanswered topic says nothing (it read \"1 replies\")");
+eq(replyCount(2), "1 reply", "one answer, singular");
+eq(replyCount(4), "3 replies", "posts after the first");
+eq(replyCount(undefined), null, "no count, no words");
+eq(replyCount(Number.NaN), null, "not a number");
 
 console.log("");
 if (fail > 0) {

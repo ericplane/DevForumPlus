@@ -2,16 +2,7 @@ import { apiFromUrl, apiFromInlineCode } from "../../src/discourse/modules/docs-
 import { docsUrl } from "../../src/discourse/modules/code-intel";
 import { TOPIC_HREF, topicIdFromPath } from "../../src/discourse/topic-data";
 
-/**
- * Link parsing, for the two features that read a URL and promise something
- * about what is behind it.
- *
- * Both failures here are the same shape and both are worse than doing nothing:
- * a card that describes the WRONG thing. `/t/4301387/3191` parsed as topic 3191
- * — a real topic, entirely unrelated — because the slug arm happily matched a
- * bare number. And a docs URL for a page this bundle has never heard of would
- * open a card with nothing in it.
- */
+/** Link parsing for the features that read a URL and describe what is behind it. */
 
 let pass = 0;
 let fail = 0;
@@ -23,9 +14,7 @@ const eq = (got: unknown, want: unknown, label: string) =>
   check(got === want, `${label}  →  ${JSON.stringify(got)}`);
 
 // ── Topic links ─────────────────────────────────────────────────────────────
-// The shipped expression itself, from topic-data.ts. It used to be a copy kept
-// in step by hand; now topic-preview.ts, prefetch.ts and topicIdFromPath all
-// import the one tested here.
+// The shipped expression from topic-data.ts, which every topic-link reader imports.
 const topic = (p: string) => {
   const m = TOPIC_HREF.exec(p);
   return m ? `${m[1]}${m[2] ? "#" + m[2] : ""}` : null;
@@ -35,7 +24,6 @@ console.log("── topic links ────────────────
 eq(topic("/t/completing-the-dynamic-head-migration/4301387/3191"), "4301387#3191",
   "slug + topic + post");
 eq(topic("/t/some-slug/4301387"), "4301387", "slug + topic");
-// The bug: without the guard this answered "12", a different real topic.
 eq(topic("/t/4301387/12"), "4301387#12", "slug-less form does not read the id as a slug");
 eq(topic("/t/4301387"), "4301387", "slug-less topic");
 eq(topic("/t/slug/4301387?u=x"), "4301387", "query string");
@@ -43,9 +31,6 @@ eq(topic("/t/slug/4301387/12#post_12"), "4301387#12", "fragment after a post num
 eq(topic("/c/help-and-feedback/55"), null, "a category is not a topic");
 eq(topic("/u/someone"), null, "a profile is not a topic");
 
-// `topicIdFromPath` reads `location.pathname` for every module on a topic
-// page. It had its own `[^/]+/` slug arm, with the same trap: `/t/4301387/12`
-// answered 12.
 console.log("\n── topicIdFromPath ────────────────────────────────────────────────");
 eq(topicIdFromPath("/t/some-slug/4301387"), 4301387, "slug + topic");
 eq(topicIdFromPath("/t/some-slug/4301387/85"), 4301387, "slug + topic + post");
@@ -66,7 +51,7 @@ eq(doc("/docs/reference/engine/libraries/task", "#wait"), "task.wait", "library 
 eq(doc("/docs/reference/engine/globals/LuaGlobals", "#print"), "globals.print", "lua global");
 eq(doc("/docs/reference/engine/globals/RobloxGlobals", "#warn"), "globals.warn", "roblox global");
 
-// Things that must NOT be marked — each would open a card with nothing in it.
+// Must not be marked: each would open an empty card.
 eq(doc("/docs/reference/engine/globals/RobloxGlobals"), null, "a bucket page alone");
 eq(doc("/docs/reference/engine/classes/NotAThing"), null, "unknown class");
 eq(doc("/docs/reference/engine/libraries/nope"), null, "unknown library");
@@ -75,10 +60,7 @@ eq(doc("/docs/reference/engine/enums/KeyCode", "#Space"), "KeyCode",
   "an enum ITEM falls back to the enum, which the card can answer");
 
 // ── Inline code ─────────────────────────────────────────────────────────────
-// `DataStoreService` written inline in a sentence is how most replies name an
-// API — more often than by URL, more often than in a fenced block — and it got
-// nothing. Exact membership only: the card must never open on a name the
-// bundle cannot describe, and a backticked English word must never get one.
+// Exact membership only: no card for unknown names or backticked English words.
 console.log("\n── inline code ────────────────────────────────────────────────────");
 const inline = (t: string) => apiFromInlineCode(t);
 
@@ -114,8 +96,7 @@ eq(inline(""), null, "empty");
 eq(inline("Enum"), "Enum", "Enum on its own is the Enum datatype");
 
 // ── The two must agree ──────────────────────────────────────────────────────
-// `docsUrl` builds these; `apiFromUrl` reads them. A change to either that is
-// not mirrored shows up here rather than as a silently dead hover.
+// A mismatch would otherwise show up only as a silently dead hover.
 console.log("\n── docsUrl() and apiFromUrl() are inverses ────────────────────────");
 for (const api of ["Humanoid", "Humanoid.Health", "Vector3.new", "task.wait", "globals.print"]) {
   const url = new URL(docsUrl(api));

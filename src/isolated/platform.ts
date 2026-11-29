@@ -1,21 +1,4 @@
-/**
- * Which modifier key the reader actually has.
- *
- * The palette hotkey handler has always accepted `metaKey || ctrlKey`, and the
- * README writes "⌘K / Ctrl+K" — but the two surfaces that teach the key, the
- * onboarding card and the palette's footer legend, rendered the literal `⌘`
- * to everyone. Roblox development is overwhelmingly on Windows (the
- * maintainer's own machine included), so the one hint most readers ever see
- * for the headline feature named a key they do not have.
- *
- * `userAgentData.platform` first ("Windows", "macOS", "Linux", "Android",
- * "Chrome OS"), because `navigator.platform` is deprecated and frozen; then
- * `navigator.platform` for Firefox and WebKit, which never shipped the former
- * ("Win32", "MacIntel", "Linux x86_64", "iPhone", "iPad"). An iPad reports
- * "MacIntel" in desktop mode and "iPad" otherwise, and both resolve to ⌘,
- * which is the key an iPad keyboard has. Read once: the platform does not
- * change under a running page.
- */
+// Which modifier key shortcut hints show: ⌘ on Apple devices, Ctrl elsewhere.
 
 export type Modifier = "⌘" | "Ctrl";
 
@@ -24,12 +7,14 @@ export function modifierFor(platform: string): Modifier {
   return /mac|iphone|ipad|ipod/i.test(platform) ? "⌘" : "Ctrl";
 }
 
-/**
- * `⌘K` on a Mac and `Ctrl+K` elsewhere — the joiner follows each platform's
- * own convention, and "CtrlK" run together reads as a typo.
- */
+/** Its own function because the header chip draws each key as a separate cap. */
+export function joinerFor(mod: Modifier): string {
+  return mod === "⌘" ? "" : "+";
+}
+
+/** `⌘K` on a Mac, `Ctrl+K` elsewhere. */
 export function chordFor(mod: Modifier, key: string): string {
-  return mod === "⌘" ? `⌘${key}` : `Ctrl+${key}`;
+  return `${mod}${joinerFor(mod)}${key}`;
 }
 
 function currentPlatform(): string {

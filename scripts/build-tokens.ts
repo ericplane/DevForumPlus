@@ -1,27 +1,5 @@
-/**
- * Design token generator.
- *
- * Themes are declared as a neutral ramp (lightness steps at a fixed hue and
- * chroma) plus a handful of seed hues. Every colour in the product is derived
- * from that declaration, which is what keeps five themes visually coherent
- * instead of five separately hand-tuned palettes that drift apart.
- *
- * Working in OKLCH matters here: stepping lightness in OKLab produces steps
- * that *look* evenly spaced, where the same thing in HSL does not — the reason
- * hand-built dark palettes so often have one surface level that reads wrong.
- *
- * Output is hex, not `oklch()`. The browser supports oklch fine, but emitting
- * resolved hex means the contrast numbers asserted at build time are exactly
- * the ones that ship.
- *
- * Code blocks are the one thing that does *not* come from the seed hues. They
- * get their own ramp (see SYNTAX) because a syntax token and a UI indicator ask
- * opposite things of the same colour, and because the seed hues are isoluminant
- * by construction — fine for badges, useless for eleven token classes that have
- * to stay apart in greyscale and under colour-vision deficiency.
- *
- * Run: npm run tokens
- */
+// Builds theme colours in OKLCH from a neutral ramp and seed hues, and asserts contrast.
+// Emits hex, not oklch(), so the contrast checked here is what ships. Run: npm run tokens
 
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -74,13 +52,7 @@ function oklabToLinearRgb(L: number, a: number, b: number): RGB {
 const inGamut = ({ r, g, b }: RGB, eps = 1e-4) =>
   r >= -eps && r <= 1 + eps && g >= -eps && g <= 1 + eps && b >= -eps && b <= 1 + eps;
 
-/**
- * Convert OKLCH to a displayable sRGB colour, reducing chroma until it fits.
- *
- * Naive clipping shifts hue — a saturated blue clipped per channel drifts
- * purple. Binary-searching chroma preserves hue and lightness, which is what
- * you actually want when a seed colour is out of gamut at a given lightness.
- */
+/** OKLCH to sRGB, lowering chroma until it fits, which keeps hue (clipping shifts it). */
 function oklchToRgb({ l, c, h }: OKLCH): RGB {
   const hr = (h * Math.PI) / 180;
   const at = (chroma: number) =>
@@ -130,7 +102,7 @@ const toHex = ({ r, g, b }: RGB) =>
 
 const oklch = (l: number, c: number, h: number) => toHex(oklchToRgb({ l, c, h }));
 
-/** WCAG 2.1 relative luminance and contrast ratio. */
+/** WCAG 2.1 relative luminance. */
 function luminance(hex: string): number {
   const n = hex.replace("#", "");
   const r = srgbToLinear(parseInt(n.slice(0, 2), 16) / 255);
@@ -139,20 +111,8 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/**
- * Perceptual distance between two colours in OKLab.
- *
- * WCAG contrast is a luminance ratio, which is the right question for "can I
- * read this text" and the WRONG question for "can I see this highlight". A
- * yellow highlighter on white paper is about 1.16:1 — by contrast ratio it is
- * invisible, yet everyone can see it, because the difference is chroma rather
- * than lightness. Asking for 3:1 there would force a highlighter dark enough to
- * look like a redaction bar.
- *
- * Calibrated against real values: a washed-out tint on white measures 0.07, the
- * `<mark>` bug that prompted this (near-black navy on a near-black surface)
- * measures 0.10, and a real highlighter pen on paper measures 0.15.
- */
+// OKLab distance, for highlights: they differ in chroma, which a contrast ratio misses.
+// For scale, 0.07 is a faint tint and 0.15 a highlighter pen on paper.
 function perceptualDistance(a: string, b: string): number {
   const x = hexToOklch(a);
   const y = hexToOklch(b);
@@ -172,24 +132,7 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/**
- * Deuteranopia simulation, after Viénot, Brettel & Mollon (1999).
- *
- * Needed because a syntax palette is the one place in the product where colour
- * is the *only* channel carrying meaning — there is no icon, no label and no
- * position to fall back on. Roughly 1 in 12 men cannot use the red–green axis,
- * and the old palette put `local` and `task` 0.006Δ apart for them.
- *
- * Applied in linear RGB rather than the paper's gamma-encoded values: the
- * projection is a linear operation on cone responses, and doing it after
- * gamma-encoding exaggerates the shift in the shadows.
- *
- * What the numbers below are worth knowing: at constant OKLab lightness the
- * whole hue wheel collapses to a line segment 0.297 long (measured at L 0.75,
- * C 0.16, hue 70 to hue 240), and simulated lightness varies by only 0.008
- * across it. So for a deuteranope the palette is two-dimensional — lightness
- * plus a single blue-yellow axis — and lightness has to do most of the work.
- */
+/** Deuteranopia simulation (Viénot, Brettel & Mollon 1999), applied in linear RGB. */
 function deuteranope(hex: string): string {
   const n = hex.replace("#", "");
   const r = srgbToLinear(parseInt(n.slice(0, 2), 16) / 255);
@@ -224,13 +167,8 @@ interface Seeds {
   deprecated: string;
 }
 
-/**
- * Seed hues. Only hue and chroma are taken from these — lightness comes from
- * the theme, so the same seed reads correctly on a black background and a white
- * one. `accent` and `danger` are sampled from the live forum so DFP stays
- * recognisably Roblox; `staff` is deliberately not blue, because a "staff
- * replied" marker that looks like a link is a marker nobody sees.
- */
+// Only hue and chroma are used; themes set lightness. accent and danger match the forum.
+// staff is not blue so a staff marker does not read as a link.
 const SEEDS: Seeds = {
   accent: "#2bb1ff",
   success: "#3ddc84",
@@ -241,69 +179,18 @@ const SEEDS: Seeds = {
   deprecated: "#ff8a4c",
 };
 
-/**
- * `deprecated` is pulled off the shared seed lightness.
- *
- * Every other seed takes `chromaL.solid` verbatim, which is what keeps the
- * palette coherent — and which is exactly why this one had to move. At the
- * shared lightness, `deprecated` (hue 46.8) measured 0.077Δ from `warning`
- * (hue 75.0) and 0.060Δ from `danger` (hue 25.7): both under half the 0.13Δ
- * floor this file sets for itself above, and the file's own comment calls
- * 0.07 "a washed-out tint". Those three then have to answer three different
- * questions — caution, error, stale API — and `--dfp-dep--warn` and
- * `--dfp-dep--error` are the two decoration colours of the *same* wavy
- * underline. Three near-identical oranges cannot do that.
- *
- * Hue alone cannot fix it: the warm arc between danger and warning is 49°
- * wide, and 0.13Δ at this chroma needs about 51°. So the separation is bought
- * with lightness instead, in the direction that also helps legibility — the
- * mark gets brighter on dark themes and darker on light ones. Solved by
- * search, not taste: 0.104 is the minimum offset that clears warning and
- * 0.114 the minimum that clears danger, so 0.134 ships with margin.
- */
+/** Moves deprecated in lightness to stay 0.13Δ from warning and danger; hue alone can't. */
 const DEPRECATED_SHIFT = { hue: -12, lightness: 0.134 };
 
-/**
- * The syntax ramp.
- *
- * Seeded and lit independently of SEEDS, because reusing the product palette
- * for code forced single hexes to answer two incompatible questions:
- * `--dfp-warning` had to be conspicuous as a badge and recessive as a numeric
- * literal; `--dfp-deprecated` had to be an alarm as an underline and a neutral
- * category as an hljs built-in. Worse, every seed-derived colour shares one
- * lightness, so the four token colours measured an OKLab L spread of 0.002
- * (dark 0.7340–0.7357). In greyscale the dark theme's six token colours spanned
- * sRGB 164–185, keyword-vs-builtin was 1.071:1, and under a deuteranopia
- * simulation `local` and `task` collapsed to 0.006Δ.
- *
- * Lightness is modelled in two parts, and the split matters:
- *
- *   dL   — where the hue sits in the ramp. Identical in every theme, because
- *          it tracks the sRGB gamut rather than the theme: blue holds chroma
- *          only at low lightness and gold only at high, and a table that flips
- *          with polarity fights that on one of the two polarities. Measured:
- *          the blue end of the deuteranope axis reaches -0.219 at L 0.60 but
- *          only -0.050 at L 0.90.
- *   mute — how far a recessive role backs off from live code. This one *does*
- *          flip with polarity, so a comment is darker on the dark themes and
- *          lighter on the light one.
- *
- * Hues are not decorative. Because the deuteranope axis is one-dimensional,
- * roles that must never be confused are placed both at different hues and at
- * different lightnesses; roles that land in the same deuteranope column are
- * pushed apart in lightness instead. Every number here was found by annealing
- * against the assertion set below, then checked by eye.
- *
- * Result on the dark theme: the greyscale span of the token colours goes from
- * sRGB 164–185 to 138–232, and the worst deuteranope pair from 0.006Δ to
- * 0.072Δ. Print a code block in black and white and it still parses.
- */
+/** Code colours, kept apart from SEEDS so tokens also differ in lightness. */
 interface SyntaxRole {
   name: string;
   /** null takes the theme's neutral hue, so greys stay theme-aware. */
   h: number | null;
   c: number;
+  /** Lightness offset in the ramp, the same in every theme because it follows the gamut. */
   dL: number;
+  /** How far a recessive role backs off from live code; flips with polarity. */
   mute: number;
 }
 
@@ -316,15 +203,10 @@ const SYNTAX: SyntaxRole[] = [
   { name: "fn", h: 332, c: 0.189, dL: -0.116, mute: 0 },
   { name: "prop", h: 206, c: 0.106, dL: 0.094, mute: 0 },
   { name: "method", h: 88, c: 0.15, dL: -0.058, mute: 0 },
-  /* Legacy globals keep a trace of the deprecation hue but almost none of its
-   * chroma — the point is "faded", not "alarming". The alarm is the underline
-   * on top, which is `--dfp-deprecated` and is asserted 0.13Δ clear of this. */
+  // Faded, not alarming: the deprecation underline on top carries the alarm.
   { name: "legacy", h: 20, c: 0.086, dL: 0.026, mute: 0.145 },
   { name: "com", h: null, c: 0.027, dL: 0.009, mute: 0.155 },
-  /* Punctuation is deliberately achromatic. A wall of coloured operators is
-   * the fastest way to make a code block unreadable, and at c 0 the role sits
-   * at the centre of the deuteranope axis where nothing else can afford to be
-   * — which is what buys `com` and `op` their separation from the hues. */
+  // Achromatic on purpose: coloured operators make code hard to read.
   { name: "op", h: null, c: 0, dL: -0.008, mute: 0.045 },
 ];
 
@@ -347,16 +229,10 @@ interface ThemeSpec {
   };
   /** Lightness applied to seed hues. */
   chromaL: { solid: number; soft: number; softChroma: number };
-  /**
-   * Where the SYNTAX ramp sits in this theme, and how much chroma it gets.
-   *
-   * `base` is pinned from below by the 4.5:1 floor against surface-2 (a
-   * neutral needs L ≥ 0.618 on dark, 0.658 on dim, 0.578 on black, and ≤ 0.556
-   * on light) and from above by the 0.10Δ floor against `--dfp-text`. The light
-   * theme's is the tightest: `com` must clear 4.5:1 on surface-2, which caps
-   * the top of the band at 0.552 and so pins base at 0.385.
-   */
+  /** SYNTAX ramp base lightness and chroma scale for this theme. */
   code: { base: number; chroma: number };
+  /** Hex pins by token name (no --dfp- prefix), for a theme that copies another palette. */
+  exact?: Readonly<Record<string, string>>;
   /** Selector override. Defaults to the theme id as a `data-dfp-theme` value. */
   selector?: string;
   /** Wrap the block in this at-rule. */
@@ -377,8 +253,6 @@ const THEMES: ThemeSpec[] = [
       borderStrong: 0.385,
       text: 0.965,
       text2: 0.782,
-      /* 0.632 → 0.658. 4.26:1 on surface-3 — the code-block button cluster —
-       * against the 4.5 floor. #8e9299 now measures 4.73:1 there. */
       text3: 0.658,
     },
     chromaL: { solid: 0.735, soft: 0.29, softChroma: 0.055 },
@@ -396,21 +270,12 @@ const THEMES: ThemeSpec[] = [
       border: 0.35,
       borderStrong: 0.43,
       text: 0.93,
-      text2: 0.775,
-      /* Raised twice, both times because a guard named one surface and blessed
-       * the token everywhere else it landed.
-       *
-       * 0.640 → 0.665: shipped #888c95 at 4.20:1 on surface-2, a WCAG AA
-       * failure at the 13px `.hljs-comment` uses it at. Missed because the only
-       * assertion measured text-3 against `bg` at a 3:1 non-text floor.
-       *
-       * 0.665 → 0.700: still 4.15:1 on surface-3, which is the CONTROL surface
-       * the code-block buttons sit on. Now #9a9fa7 — 4.75:1 there, and the
-       * tightest text-2/text-3 gap of any theme at 1.31:1, which is why that
-       * pair is now asserted too. */
+      // High enough for 4.5:1 on chip tints over surface-3, which check:harness measures.
+      text2: 0.790,
       text3: 0.700,
     },
-    chromaL: { solid: 0.72, soft: 0.34, softChroma: 0.05 },
+    // solid is high enough for status pills to reach 4.5:1 in check:harness.
+    chromaL: { solid: 0.73, soft: 0.34, softChroma: 0.05 },
     code: { base: 0.804, chroma: 1.148 },
   },
   {
@@ -438,61 +303,92 @@ const THEMES: ThemeSpec[] = [
     ramp: {
       bg: 0.972,
       s1: 1.0,
-      /* s1/s2/s3 were all 1.0, so all three resolved to #ffffff and the whole
-       * elevation system was flat in this theme — measured surface-2 against
-       * surface-1 at 1.0000:1, 0.0000Δ, where the dark themes measure 0.031 to
-       * 0.040Δ. The only thing separating a code block from the post behind it
-       * was a 1px border at 1.323:1, under WCAG 1.4.11's 3:1 bar. post.css and
-       * controls.css had each already patched the same collapse locally, by
-       * mixing hover fills from the text colour instead of the surface tokens;
-       * code blocks never got that treatment. Fixed at the source instead. */
       s2: 0.978,
       s3: 0.962,
       border: 0.905,
       borderStrong: 0.8,
       text: 0.255,
-      text2: 0.455,
-      /* 0.572 gave #75787d: 4.43:1 on white, and lower still now that
-       * surface-2 is no longer white. It also sat only 0.027 above the syntax
-       * band, against 0.102 on dark — a comment that read at the same weight as
-       * live code. 0.553 clears AA on the new surface-2 and opens the gap. */
-      /* Moves DOWN, unlike the dark themes: on a light surface a muted tone
-       * gains contrast by darkening. 0.553 was 4.30:1 on surface-3; 0.530 gives
-       * #696c71 at 4.71:1. */
-      text3: 0.530,
+      text2: 0.425,
+      // Dark enough for 4.5:1 on selected-row tints, which check:harness measures.
+      text3: 0.490,
     },
-    /* 0.545 → 0.534 falls out of surface-2 no longer being white: `success`
-     * measured 4.38:1 as body text on the new #f5f8fd. The seeds had been
-     * sitting exactly on the 4.5:1 line against #ffffff, which is another way
-     * of saying the flat surface ramp was propping them up. */
     chromaL: { solid: 0.534, soft: 0.945, softChroma: 0.045 },
     code: { base: 0.385, chroma: 1.386 },
   },
+  // Roblox: the Creator Hub's Foundation colours, mostly pinned in `exact`.
+  {
+    id: "roblox",
+    mode: "dark",
+    // Only a fallback: every step that reads it is pinned.
+    neutral: { h: 273, c: 0.011 },
+    // Each Foundation step's OKLab lightness.
+    ramp: {
+      bg: 0.184,
+      s1: 0.219,
+      s2: 0.252,
+      s3: 0.282,
+      border: 0.287,
+      borderStrong: 0.318,
+      text: 0.976,
+      text2: 0.879,
+      text3: 0.803,
+    },
+    // solid only reaches staff, which Foundation lacks; soft is the mean of its tints below.
+    chromaL: { solid: 0.735, soft: 0.27, softChroma: 0.045 },
+    // Dark's band; only code-type is generated from it.
+    code: { base: 0.781, chroma: 1.219 },
+    exact: {
+      // surface-0 / 100 / 200 / 300.
+      bg: "#121215",
+      "surface-1": "#191a1f",
+      "surface-2": "#202227",
+      "surface-3": "#272930",
+      // Foundation's translucent strokes, composited over surface-0 since tokens are opaque.
+      border: "#292a31",
+      "border-strong": "#30323a",
+      // content-emphasis / content-default / content-muted.
+      text: "#f7f7f8",
+      "text-2": "#d5d7dd",
+      "text-3": "#bcbec8",
+      // content-link #528bff, lightened just enough for 4.5:1 on surface-3.
+      accent: "#538cff",
+      // The action-emphasis fill and its text.
+      "accent-strong": "#335fff",
+      "on-accent": "#f7f7f8",
+      // Tints: each colour at 16% over surface-0, like docs callouts; danger's uses the fill red.
+      "accent-soft": "#171e3a",
+      success: "#39c582",
+      "success-soft": "#182f26",
+      solved: "#39c582",
+      "solved-soft": "#182f26",
+      warning: "#f2ba2a",
+      "warning-soft": "#362d18",
+      // Foundation's alert red #f04433, lightened just enough for 4.5:1 on surface-3.
+      danger: "#ff5340",
+      "danger-soft": "#331617",
+      // Foundation has no deprecation colour; this amber is the nearest that clears every floor.
+      deprecated: "#cc9355",
+      // Studio's script-editor colours, as the Creator Hub's code blocks use them.
+      "code-kw": "#f86d7c",
+      "code-builtin": "#84d6f7",
+      "code-str": "#adf195",
+      "code-num": "#ffc600",
+      "code-fn": "#61a1f1",
+      // Foundation uses fn's blue for methods too; this duller one at that hue keeps them apart.
+      "code-method": "#7a92b0",
+      // text-2, nudged to clear the 0.10Δ floor from identifiers.
+      "code-op": "#d4d6db",
+      // The docs' comment grey #bbbcbe, nudged to clear code-op.
+      "code-com": "#b7b7b9",
+      // Foundation has no colour for these; each is the nearest to its generated one that clears.
+      "code-prop": "#9bffff",
+      "code-legacy": "#feacaa",
+    },
+  },
 ];
 
-/**
- * Theme `off`.
- *
- * `off` is meant to stand the visual layer down, but it cannot: root-attrs.ts
- * only returns null when the extension is *disabled*, so `off` still stamps
- * both `data-dfp="1"` and `data-dfp-theme="off"`. Every DFP selector therefore
- * still matches while no block defines the custom properties they read, so
- * every `var(--dfp-*)` is guaranteed-invalid and falls back to inherit or
- * unset. That silently kills all eleven `.dfp-tok-*` rules and all eight
- * `.hljs-*` rules at once, plus the `<pre>` background and border — and since
- * code-intel is not theme-gated it has already replaced the highlight.js
- * markup by then, so a Luau block under `off` renders strictly worse than
- * stock: uncoloured DFP spans and no hljs spans to fall back to. The blast
- * radius is not limited to code; base.css's body colours collapse the same way.
- *
- * The fix has to live here because the attribute stamping is not this file's
- * to change, and it is deliberately not a sixth palette: `off` re-emits the
- * light and dark ramps under its own selector, picked by the OS. Inventing new
- * colours for it would mean shipping a palette nobody chose, nobody looks at,
- * and nobody would notice regressing — where these two are already asserted
- * end to end, and the whole assertion set below runs over them again here.
- * The dark half must be emitted last so it wins on equal specificity.
- */
+// Theme `off` still sets data-dfp, so its selectors need tokens: it reuses light and dark,
+// chosen by the OS. Dark goes second so its media block wins at equal specificity.
 const OFF_SELECTOR = 'html[data-dfp][data-dfp-theme="off"]';
 const byId = (id: string) => THEMES.find((t) => t.id === id)!;
 const asOff = (spec: ThemeSpec, id: string, media?: string): ThemeSpec => ({
@@ -513,47 +409,14 @@ interface Check {
   pair: string;
   ratio: number;
   min: number;
-  /* Most checks are WCAG luminance ratios. A few ask a different question —
-   * "is this highlight perceptible" — and are OKLab distances, which must not
-   * be printed as "N:1". */
+  /** "distance" is an OKLab distance, printed as Δ rather than N:1. */
   unit?: "ratio" | "distance";
-  /* Families with one line per *pair* run to hundreds of rows. They are still
-   * asserted individually; only the log is collapsed to the worst member, so a
-   * regression stays visible without burying every other check. */
+  /** Logs only the family's worst row; every row is still asserted. */
   group?: string;
 }
 
-/**
- * Floors for "can I tell these two tokens apart".
- *
- * The target was 0.13Δ for every pair and 0.10Δ for every pair under the
- * deuteranopia simulation — the repo's own visibility floor, and 77% of it.
- * Eleven tokens cannot reach it, and the reason is geometric rather than a
- * failure of tuning:
- *
- *   - Under simulation the hue wheel is a segment 0.297 long, and its usable
- *     width shrinks as lightness rises (0.313 at L 0.68, 0.254 at L 0.84)
- *     because the blue end runs out of gamut. Four columns at 0.10Δ need
- *     0.30 of width; three gaps across 0.297 leaves 0.099 each at best.
- *   - Filling the second axis needs rows 0.10 apart in lightness. The band
- *     between the 4.5:1 floor on surface-2 and the 0.10Δ ceiling under
- *     `--dfp-text` is 0.28 on dark, 0.20 on dim, 0.26 on light. Eleven tokens
- *     need four rows; dim has room for two.
- *   - Achromatic roles are pinned to the centre of the segment, so no two of
- *     them may share a row at all.
- *
- * Measured directly: a randomised max-packing over the whole sRGB cube, with
- * *free* per-theme choice and no design constraints, fits 12 colours on dark
- * and exactly 11 on dim at 0.13/0.10 — zero slack for one shared table across
- * four themes. Annealing the real model from many starts plateaus at 0.84 of
- * those floors regardless of the search used.
- *
- * So these are the floors the shipped ramp actually holds, with the accessible
- * floors (4.5:1 on surface-2, 0.10Δ from body text, 0.13Δ from `--dfp-deprecated`)
- * kept at their real values rather than traded away. Raise them only alongside
- * a measurement showing the geometry moved — the pair that binds is not always
- * the same one.
- */
+// Floors for telling two code tokens apart. Eleven colours can't all reach 0.13Δ
+// (0.10Δ under deuteranopia), so these are what the shipped ramp holds.
 const TOKEN_PAIR_MIN = 0.096;
 const TOKEN_PAIR_DEUTAN_MIN = 0.066;
 
@@ -561,15 +424,28 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
   const { h, c } = spec.neutral;
   const n = (l: number) => oklch(l, c, h);
 
-  const bg = n(spec.ramp.bg);
-  const s1 = n(spec.ramp.s1);
-  const s2 = n(spec.ramp.s2);
-  const s3 = n(spec.ramp.s3);
-  const border = n(spec.ramp.border);
-  const borderStrong = n(spec.ramp.borderStrong);
-  const text = n(spec.ramp.text);
-  const text2 = n(spec.ramp.text2);
-  const text3 = n(spec.ramp.text3);
+  /** See ThemeSpec.exact. */
+  const pinned = new Set<string>();
+  const pin = (name: string, generated: string): string => {
+    const hex = spec.exact?.[name];
+    if (hex === undefined) return generated;
+    // The form toHex emits, and the form tests read back out of the CSS.
+    if (!/^#[0-9a-f]{6}$/.test(hex)) {
+      throw new Error(`tokens: ${spec.id} pins ${name} to "${hex}"; write it as lowercase #rrggbb.`);
+    }
+    pinned.add(name);
+    return hex;
+  };
+
+  const bg = pin("bg", n(spec.ramp.bg));
+  const s1 = pin("surface-1", n(spec.ramp.s1));
+  const s2 = pin("surface-2", n(spec.ramp.s2));
+  const s3 = pin("surface-3", n(spec.ramp.s3));
+  const border = pin("border", n(spec.ramp.border));
+  const borderStrong = pin("border-strong", n(spec.ramp.borderStrong));
+  const text = pin("text", n(spec.ramp.text));
+  const text2 = pin("text-2", n(spec.ramp.text2));
+  const text3 = pin("text-3", n(spec.ramp.text3));
 
   const vars: string[] = [
     `--dfp-bg: ${bg};`,
@@ -589,35 +465,13 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
     { theme: spec.id, pair: "text-3 on bg", ratio: contrast(text3, bg), min: 3 },
     { theme: spec.id, pair: "text on surface-1", ratio: contrast(text, s1), min: 7 },
     { theme: spec.id, pair: "text-2 on surface-1", ratio: contrast(text2, s1), min: 4.5 },
-    /* text-3 is the muted body colour AND the `.hljs-comment` colour, so it is
-     * read at 13px on surface-2 — the code-block background, not `bg`. Checking
-     * it against `bg` at 3:1 is what let dim ship at 4.20:1 and light at 4.43:1. */
+    // text-3 is also the code comment colour, read at 13px on the code-block surface.
     { theme: spec.id, pair: "text-3 on surface-2", ratio: contrast(text3, s2), min: 4.5 },
-    /* And on surface-3, which is the CONTROL surface — the code-block button
-     * cluster (`copy`, `wrap`, `copy without comments`, `copy with N fixes`) is
-     * text-3 on it at 12px. Adding surface-2 and stopping there left that at
-     * 4.26 dark / 4.15 dim / 5.35 black / 4.30 light: three of four themes under
-     * the bar, on the most-clicked controls in the product.
-     *
-     * The lesson is the same one twice now — a guard that names one surface
-     * silently blesses the token everywhere else it is painted. surface-3 is the
-     * last one text-3 lands on; if a fourth is ever introduced, it needs a line
-     * here on the same day. */
+    // surface-3 is the control surface: the code-block buttons are text-3 on it.
     { theme: spec.id, pair: "text-3 on surface-3", ratio: contrast(text3, s3), min: 4.5 },
-    /* The cost of the line above, guarded.
-     *
-     * text-3 had to move TOWARD text-2 to clear surface-3 — that is the only
-     * direction available, since text-3 is the muted tier and the surface it
-     * sits on is fixed by the elevation ramp. Push it far enough and the two
-     * text tiers stop being distinguishable, and "muted" stops meaning anything.
-     *
-     * Measured after the fix: dark 1.57, dim 1.31, black 1.76, light 1.38. The
-     * floor is set just under the worst of those, which makes this a ratchet
-     * rather than a target — it cannot silently get worse, and closing the gap
-     * further is a decision someone has to make on purpose. */
+    // Keeps muted text distinct from text-2; the floor sits just under the closest theme.
     { theme: spec.id, pair: "text-2 vs text-3 (hierarchy)", ratio: contrast(text2, text3), min: 1.28 },
-    /* Elevation has to be visible without relying on the border, which is
-     * hairline and was measured at 1.32:1 in the light theme. */
+    // Elevation must show without the hairline border.
     {
       theme: spec.id,
       pair: "surface-2 vs surface-1 (perceptual)",
@@ -641,26 +495,30 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
   let deprecatedSolid = "";
   /** The `error` half of the same wavy underline. */
   let dangerSolid = "";
+  /** Captured so a pinned accent can lend its hue to the selection below. */
+  let accentSolid = "";
 
   for (const [name, seed] of Object.entries(SEEDS) as [keyof Seeds, string][]) {
     const { c: seedC, h: seedH } = hexToOklch(seed);
     const shift = name === "deprecated" ? DEPRECATED_SHIFT : { hue: 0, lightness: 0 };
     const toward = spec.mode === "dark" ? 1 : -1;
     const hue = seedH + shift.hue;
-    const solid = oklch(spec.chromaL.solid + toward * shift.lightness, seedC, hue);
-    const soft = oklch(spec.chromaL.soft, spec.chromaL.softChroma, hue);
+    const solid = pin(name, oklch(spec.chromaL.solid + toward * shift.lightness, seedC, hue));
+    // A pinned colour's tint takes the pin's hue, or the mark and its wash look unrelated.
+    const softHue = pinned.has(name) ? hexToOklch(solid).h : hue;
+    const soft = pin(`${name}-soft`, oklch(spec.chromaL.soft, spec.chromaL.softChroma, softHue));
     if (name === "warning") {
       warningSolid = solid;
       warningSoft = soft;
     }
     if (name === "deprecated") deprecatedSolid = solid;
     if (name === "danger") dangerSolid = solid;
+    if (name === "accent") accentSolid = solid;
 
-    // Pick the foreground that actually reads on this colour rather than
-    // assuming white — a bright warning yellow needs dark text.
+    // White or near-black, whichever reads better: bright yellow needs dark text.
     const onWhite = contrast(solid, "#ffffff");
     const onBlack = contrast(solid, "#0a0a0a");
-    const fg = onWhite >= onBlack ? "#ffffff" : "#0a0a0a";
+    const fg = pin(`${name}-fg`, onWhite >= onBlack ? "#ffffff" : "#0a0a0a");
 
     vars.push(`--dfp-${name}: ${solid};`);
     vars.push(`--dfp-${name}-soft: ${soft};`);
@@ -669,7 +527,7 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
     checks.push({
       theme: spec.id,
       pair: `${name}-fg on ${name}`,
-      ratio: Math.max(onWhite, onBlack),
+      ratio: contrast(solid, fg),
       min: 4.5,
     });
     // Non-text UI colour against the surface it sits on: WCAG 1.4.11.
@@ -679,16 +537,7 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
       ratio: contrast(solid, s1),
       min: 3,
     });
-    /* Several seeds are read as body text on surface-2 rather than used as
-     * indicators — `--dfp-deprecated` labels the findings note, which sits on a
-     * surface-2 tint at 12px — so 3:1 is not enough.
-     *
-     * This check used to be the *only* thing guarding syntax colours, and it
-     * pushed the wrong way: raising chromaL.solid from 0.735 to 0.85 improves
-     * it from 7.12 to 10.53 while collapsing member-vs-identifier from 1.78:1
-     * to 1.32:1 — below the 1.47:1 that code.css records as having already
-     * shipped broken once. The syntax ramp is now measured on its own terms
-     * below, and this one is back to asking only what it can answer. */
+    // Some seeds are also body text on surface-2, like the deprecation findings note.
     checks.push({
       theme: spec.id,
       pair: `${name} as body text on surface-2`,
@@ -701,32 +550,37 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
       ratio: contrast(text, soft),
       min: 4.5,
     });
+    // Links and Delete items are also menu text, on surface-3 popovers in the roblox theme.
+    if (name === "accent" || name === "danger") {
+      checks.push({
+        theme: spec.id,
+        pair: `${name} as body text on surface-3`,
+        ratio: contrast(solid, s3),
+        min: 4.5,
+      });
+    }
   }
 
-  /* ── Syntax ramp ─────────────────────────────────────────────────────────
-   * See SYNTAX above for why code no longer borrows the product palette. */
+  // ── Syntax ramp ─────────────────────────────────────────────────────────────
   const polarity = spec.mode === "dark" ? -1 : 1;
   const tokens = SYNTAX.map((role) => ({
     name: role.name,
-    hex: oklch(
-      spec.code.base + role.dL + polarity * role.mute,
-      role.c * spec.code.chroma,
-      role.h ?? h,
+    hex: pin(
+      `code-${role.name}`,
+      oklch(spec.code.base + role.dL + polarity * role.mute, role.c * spec.code.chroma, role.h ?? h),
     ),
   }));
 
   for (const token of tokens) {
     vars.push(`--dfp-code-${token.name}: ${token.hex};`);
-    /* surface-2 is the code-block background (code.css), and a token is body
-     * text at 13px there — the 4.5:1 floor, not the 3:1 indicator floor. */
+    // Tokens are 13px body text on the code-block surface, so 4.5:1.
     checks.push({
       theme: spec.id,
       pair: `code-${token.name} on surface-2`,
       ratio: contrast(token.hex, s2),
       min: 4.5,
     });
-    /* Anything left untokenised renders in `--dfp-text`. A token that lands on
-     * top of plain identifier colour has spent a class on nothing. */
+    // Untokenised code renders in --dfp-text, so a token must differ from it.
     checks.push({
       theme: spec.id,
       pair: `code-${token.name} vs identifier`,
@@ -734,8 +588,7 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
       min: 0.1,
       unit: "distance",
     });
-    /* The deprecation underline is drawn *through* whichever token it marks,
-     * most often `legacy` or a member. Same colour, no mark. */
+    // The deprecation underline is drawn over tokens, so it must differ from each.
     checks.push({
       theme: spec.id,
       pair: `deprecated vs code-${token.name}`,
@@ -767,33 +620,15 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
     }
   }
 
-  /* ── Highlighted text: <mark> ────────────────────────────────────────────
-   * What `==this==` compiles to in a post — an author saying "read this part".
-   *
-   * It needs its own pair because neither existing token works across
-   * polarities. `--dfp-warning` is tuned as an *indicator* and is dark in the
-   * light theme (#976500), which would make a light-theme highlight a brown
-   * block; `--dfp-warning-soft` is a dark tint in the dark themes and would be
-   * a highlight you cannot see. A highlighter has to be brighter than the page,
-   * so the direction flips: saturated on dark, pale on light.
-   *
-   * Amber rather than the accent, deliberately. `::selection` takes the accent
-   * hue (the selection pair below), and an author's highlight that looks
-   * identical to the reader's own text selection is unreadable in a different
-   * way — I misread one for the other while diagnosing this. A highlighter is
-   * yellow everywhere else in the world, and keeping that is worth more than
-   * palette purity. */
+  // ── Highlighted text: <mark> ────────────────────────────────────────────────
+  // Amber, not accent, so an author's highlight never looks like the reader's selection.
   const warnHue = hexToOklch(SEEDS.warning).h;
-  /* The dark themes take the saturated warning directly. The light theme needs
-   * its own stop: `--dfp-warning-soft` on white measures 0.07 perceptual
-   * distance — *fainter than the bug this is fixing* — so it is built here at a
-   * highlighter's lightness and chroma instead. */
-  /* Chroma is gamut-capped at this hue, so lightness is the only real dial:
-   * 0.92 measured 0.104Δ (still invisible), 0.88 measures 0.158Δ — just past a
-   * real highlighter pen, and 10.8:1 against light-theme body text. */
-  const markBg = spec.mode === "dark" ? warningSolid : oklch(0.88, 0.18, warnHue);
-  const markFg =
-    contrast(markBg, "#ffffff") >= contrast(markBg, "#0a0a0a") ? "#ffffff" : "#0a0a0a";
+  // Light needs its own pale stop; chroma is gamut-capped at this hue, so lightness sets it.
+  const markBg = pin("mark-bg", spec.mode === "dark" ? warningSolid : oklch(0.88, 0.18, warnHue));
+  const markFg = pin(
+    "mark-fg",
+    contrast(markBg, "#ffffff") >= contrast(markBg, "#0a0a0a") ? "#ffffff" : "#0a0a0a",
+  );
   vars.push(`--dfp-mark-bg: ${markBg};`);
   vars.push(`--dfp-mark-fg: ${markFg};`);
   checks.push({
@@ -802,10 +637,7 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
     ratio: contrast(markBg, markFg),
     min: 4.5,
   });
-  /* And the highlight must be visible *as* a highlight against the post
-   * surface, or it is decoration nobody notices. This is the check that would
-   * have caught the original bug — but measured perceptually, not by luminance
-   * ratio, because a highlighter is supposed to differ in chroma. */
+  // Must stand out from the post surface, measured perceptually since it differs in chroma.
   checks.push({
     theme: spec.id,
     pair: "mark-bg vs surface-1 (perceptual)",
@@ -814,17 +646,9 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
     unit: "distance",
   });
 
-  /* ── Filled-button accent ────────────────────────────────────────────────
-   * The plain `--dfp-accent` is tuned to read as a link and an indicator on a
-   * dark surface, which makes it bright — bright enough that white text fails
-   * against it, so `--dfp-accent-fg` resolves to near-black. Contrast-correct,
-   * but a cyan button with black text is the one element that refuses to look
-   * like it belongs in a dark UI.
-   *
-   * So filled buttons get their own step: the darkest version of the same hue
-   * that still clears 4.5:1 against white. Found by search rather than guessed,
-   * so it stays correct if a seed hue changes. */
-  const { c: accentC, h: accentH } = hexToOklch(SEEDS.accent);
+  // ── Filled-button accent ────────────────────────────────────────────────────
+  // Plain accent is too bright for white text, so buttons use the lightest step giving 4.6:1.
+  const { c: accentC, h: accentH } = hexToOklch(pinned.has("accent") ? accentSolid : SEEDS.accent);
   let accentStrong = oklch(0.5, accentC, accentH);
   for (let l = 0.68; l >= 0.3; l -= 0.005) {
     const candidate = oklch(l, accentC, accentH);
@@ -833,12 +657,15 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
       break;
     }
   }
+  accentStrong = pin("accent-strong", accentStrong);
+  const onAccent = pin("on-accent", "#ffffff");
   vars.push(`--dfp-accent-strong: ${accentStrong};`);
-  vars.push(`--dfp-on-accent: #ffffff;`);
+  vars.push(`--dfp-on-accent: ${onAccent};`);
+  // Against the shipped on-accent, which a theme may pin to an off-white.
   checks.push({
     theme: spec.id,
-    pair: "white on accent-strong",
-    ratio: contrast(accentStrong, "#ffffff"),
+    pair: "on-accent on accent-strong",
+    ratio: contrast(accentStrong, onAccent),
     min: 4.5,
   });
   checks.push({
@@ -848,39 +675,35 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
     min: 3,
   });
 
-  /* ── Text selection: ::selection ─────────────────────────────────────────
-   * The reader dragging to copy a snippet — the most common thing a developer
-   * does on this forum — and for a long time the one highlight nothing here
-   * measured.
-   *
-   * base.css painted it with `--dfp-accent-soft`, a tint built to sit *behind*
-   * light text in a chip, and the `<mark>` comment above once described it as
-   * "the accent blue". On the shipped hex it measured 0.067 / 0.062 / 0.095 /
-   * 0.040Δ against surface-2 (dark / dim / black / light) — surface-2 being the
-   * `<pre>` background, the surface people select on most — and 0.097 / 0.089 /
-   * 0.131 / 0.062Δ against surface-1. The file's own scale calls 0.07 "a
-   * washed-out tint" and 0.10 the invisible-mark bug, so on three themes the
-   * selection was a faint stain and on light it was not there at all. The text
-   * stayed legible, which is why nobody filed it: what was missing was the
-   * feedback, not the function.
-   *
-   * Same construction as `<mark>`, for the same reason: a highlight has to
-   * move toward the viewer, so the direction flips with polarity. Dark themes
-   * take the accent hue at a fixed L 0.42 — VS Code's dark selection (#264f78)
-   * measures L 0.42 in OKLab, and it is the lightness dark editors converge on
-   * because it clears any L 0.16–0.29 surface while staying dark enough for
-   * white text. Fixed rather than relative to surface-2 so the three dark
-   * themes share one selection colour; dim is the binding theme at 0.155Δ.
-   * The light theme is searched rather than guessed, the way `accentStrong`
-   * is: from near-white down until the tint clears the floor against BOTH
-   * surfaces with a margin, because at high lightness blue is gamut-capped and
-   * only lightness can buy the distance. The foreground is picked by contrast
-   * rather than reusing `--dfp-text`: on the dark themes it is white either
-   * way, and on light the near-black keeps the pair above 10:1.
-   *
-   * Three checks, where `<mark>` has two. The extra one is surface-2, which
-   * did not matter for a highlighter (marks live in prose, on the card) and
-   * matters most here (code blocks are surface-2). */
+  // ── Filled-button danger ────────────────────────────────────────────────────
+  // The same for destructive buttons, measured against --dfp-on-accent.
+  const { c: dangerC, h: dangerH } = hexToOklch(pinned.has("danger") ? dangerSolid : SEEDS.danger);
+  let dangerStrong = oklch(0.5, dangerC, dangerH);
+  for (let l = 0.68; l >= 0.3; l -= 0.005) {
+    const candidate = oklch(l, dangerC, dangerH);
+    if (contrast(candidate, onAccent) >= 4.6) {
+      dangerStrong = candidate;
+      break;
+    }
+  }
+  dangerStrong = pin("danger-strong", dangerStrong);
+  vars.push(`--dfp-danger-strong: ${dangerStrong};`);
+  checks.push({
+    theme: spec.id,
+    pair: "on-accent on danger-strong",
+    ratio: contrast(dangerStrong, onAccent),
+    min: 4.5,
+  });
+  checks.push({
+    theme: spec.id,
+    pair: "danger-strong on surface-1",
+    ratio: contrast(dangerStrong, s1),
+    min: 3,
+  });
+
+  // ── Text selection: ::selection ─────────────────────────────────────────────
+  // Dark themes share an L 0.42 accent, the lightness dark editors use; light is searched.
+  // Also checked on surface-2, the code-block surface, where people select most.
   const SELECTION_FLOOR = 0.13;
   let selectionBg = oklch(0.42, accentC, accentH);
   if (spec.mode === "light") {
@@ -895,8 +718,11 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
       }
     }
   }
-  const selectionFg =
-    contrast(selectionBg, "#ffffff") >= contrast(selectionBg, "#0a0a0a") ? "#ffffff" : "#0a0a0a";
+  selectionBg = pin("selection-bg", selectionBg);
+  const selectionFg = pin(
+    "selection-fg",
+    contrast(selectionBg, "#ffffff") >= contrast(selectionBg, "#0a0a0a") ? "#ffffff" : "#0a0a0a",
+  );
   vars.push(`--dfp-selection-bg: ${selectionBg};`);
   vars.push(`--dfp-selection-fg: ${selectionFg};`);
   checks.push({
@@ -920,9 +746,7 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
     unit: "distance",
   });
 
-  /* `--dfp-dep--warn` and `--dfp-dep--error` are the two decoration colours of
-   * the same wavy underline, and `--dfp-warning` is the badge that sits beside
-   * them. All three were within 0.08Δ of each other. See DEPRECATED_SHIFT. */
+  // deprecated and danger colour the same wavy underline, with the warning badge beside it.
   checks.push({
     theme: spec.id,
     pair: "deprecated vs warning (perceptual)",
@@ -937,6 +761,11 @@ function buildTheme(spec: ThemeSpec): { css: string; checks: Check[] } {
     min: 0.13,
     unit: "distance",
   });
+
+  const unknown = Object.keys(spec.exact ?? {}).filter((name) => !pinned.has(name));
+  if (unknown.length > 0) {
+    throw new Error(`tokens: ${spec.id} pins ${unknown.join(", ")}, which no token is called.`);
+  }
 
   const selector = spec.selector ?? `html[data-dfp][data-dfp-theme="${spec.id}"]`;
   const body =
@@ -962,8 +791,7 @@ const outFile = resolve(here, "../src/styles/tokens.generated.css");
 const blocks: string[] = [];
 const allChecks: Check[] = [];
 
-// `off` last: its dark half is a media query at equal specificity, so it has
-// to come after everything it overrides.
+// `off` last: its dark half is a media query that must win at equal specificity.
 for (const spec of [...THEMES, ...OFF_THEMES]) {
   const { css, checks } = buildTheme(spec);
   blocks.push(css);
@@ -977,11 +805,7 @@ const format = (c: Check) =>
     ? `${c.ratio.toFixed(3)}Δ  (min ${c.min})`
     : `${c.ratio.toFixed(2)}:1  (min ${c.min})`;
 
-/* Report every pair so a regression is visible in CI logs, not just failures —
- * except the two families with one row per token *pair*, which are 660 rows
- * between them and would bury everything else. Those still assert per pair;
- * only the log collapses to the worst member, which is the row that moves
- * first when the ramp changes. */
+// Log every check, with each per-pair family collapsed to its worst row.
 const ungrouped = allChecks.filter((c) => !c.group);
 const width = Math.max(...ungrouped.map((c) => `${c.theme} ${c.pair}`.length));
 for (const c of ungrouped) {
@@ -1013,12 +837,8 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-const header = `/* GENERATED by scripts/build-tokens.ts — do not edit.
- * Run \`npm run tokens\` after changing a theme spec.
- *
- * ${allChecks.length} contrast and separation assertions passed at generation
- * time, including every syntax-token pair under a deuteranopia simulation.
- */\n\n`;
+const header = `/* GENERATED by scripts/build-tokens.ts (npm run tokens). Do not edit.
+ * ${allChecks.length} contrast checks passed. */\n\n`;
 
 mkdirSync(dirname(outFile), { recursive: true });
 writeFileSync(outFile, header + blocks.join("\n"), "utf8");

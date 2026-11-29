@@ -1,23 +1,8 @@
-/* Base layer: retarget Discourse's own variables at DFP tokens.
- *
- * This file does more visual work than every component file combined, and it
- * is worth understanding why.
- *
- * Discourse's stylesheets — 26 plugin sheets plus six theme components on this
- * instance — are written against a small set of custom properties. Reassigning
- * those properties restyles hundreds of rules we never had to write a selector
- * for, and it keeps working when Discourse refactors its markup. Writing our
- * own selector for each of those rules would be both larger and more brittle.
- *
- * Cascade note: DFP styles are deliberately UNLAYERED. Discourse's CSS is
- * unlayered too, and an @layer always loses to unlayered rules regardless of
- * specificity. Putting a design system in a cascade layer here would be the
- * one change guaranteed to make none of it apply.
- */
+/* Points Discourse's own variables at DFP tokens, which restyles most of the forum.
+ * Not in an @layer on purpose: layered rules always lose to Discourse's unlayered CSS. */
 
 html[data-dfp] {
-  /* Discourse dark schemes use --primary for TEXT and --secondary for
-   * BACKGROUND, which reads backwards until you have been bitten by it once. */
+  /* Discourse uses --primary for text and --secondary for the background. */
   --primary: var(--dfp-text);
   --secondary: var(--dfp-bg);
   --tertiary: var(--dfp-accent);
@@ -27,8 +12,6 @@ html[data-dfp] {
   --success: var(--dfp-success);
   --love: var(--dfp-danger);
 
-  /* Derived neutral scale. Discourse composes almost every border, muted
-   * label and subtle fill out of these. */
   --primary-very-low: var(--dfp-surface-1);
   --primary-low: var(--dfp-border);
   --primary-low-mid: var(--dfp-border-strong);
@@ -36,24 +19,13 @@ html[data-dfp] {
   --primary-high: var(--dfp-text-2);
   --primary-very-high: var(--dfp-text);
 
+  /* The forum paints text with the middle of this ramp, so it maps to muted text. */
   --secondary-low: var(--dfp-text-3);
-  --secondary-medium: var(--dfp-surface-3);
-  --secondary-high: var(--dfp-surface-2);
+  --secondary-medium: var(--dfp-text-3);
+  --secondary-high: var(--dfp-text-3);
   --secondary-very-high: var(--dfp-surface-1);
 
-  /* Discourse's `dark-light-choose` blends. These are computed by the *server*
-   * from the forum's own colour scheme, so retargeting the two halves above
-   * does not touch them — they stay frozen at the forum's values while DFP
-   * repaints everything underneath.
-   *
-   * Measured: `.top-date-string` on /top renders rgb(77,81,104) on our
-   * background at 2.47:1, and the badge grant list uses `-med` at rgb(120,126,155).
-   * Both fail even the 3:1 non-text floor.
-   *
-   * Safe to map to text colours: across the 34 stylesheets the forum actually
-   * serves, `-high` has 48 uses and every one is a `color`; `-med` has 168, of
-   * which the only non-`color` is a select-kit scrollbar thumb, and a mid grey
-   * is a better thumb than a stale purple anyway. */
+  /* Blends the server precomputes, so they need their own mapping; used for text. */
   --primary-med-or-secondary-high: var(--dfp-text-2);
   --primary-med-or-secondary-med: var(--dfp-text-3);
 
@@ -71,9 +43,6 @@ html[data-dfp] {
   --highlight-medium: var(--dfp-accent-soft);
   --highlight-high: var(--dfp-accent);
 
-  /* Numeric ramp. Discourse generates --primary-100 … --primary-900 from the
-   * colour scheme; in a dark scheme they run from near-background to
-   * near-text, so the mapping is monotonic in the same direction. */
   --primary-50: var(--dfp-surface-1);
   --primary-100: var(--dfp-surface-2);
   --primary-200: var(--dfp-surface-3);
@@ -107,6 +76,34 @@ html[data-dfp][data-dfp-theme="light"] {
   --scheme-type: light;
 }
 
+/* Text the forum colours with a border variable gets muted text instead. */
+html[data-dfp] :is(
+  .search-menu .results .extra-hint,
+  .search-menu-container .results .extra-hint,
+  .search-menu-recent .heading .clear-recent-searches,
+  .search-bar-icons--icon,
+  .select-kit.is-expanded .filter-for-more,
+  .topic-query-filter__icon,
+  .sidebar__edit-navigation-menu__filter-input-icon,
+  .user-card .first-row .new-user,
+  .revise-and-reject-reviewable__optional
+) {
+  --primary-low-mid: var(--dfp-text-3);
+}
+
+/* On the pseudo-elements, since an HTML block's border uses the same variable. */
+html[data-dfp] .ProseMirror .html-block::after {
+  --primary-low-mid: var(--dfp-text-3);
+}
+
+html[data-dfp] .ProseMirror p[data-placeholder]::before {
+  --primary-400: var(--dfp-text-3);
+}
+
+html[data-dfp] .-warning .fk-d-default-toast__icon-container {
+  --highlight: var(--dfp-warning);
+}
+
 /* ── Page frame ─────────────────────────────────────────────────────────── */
 
 html[data-dfp] body {
@@ -123,31 +120,15 @@ html[data-dfp] #main-outlet {
   max-width: var(--dfp-content-max);
 }
 
-/* ── Icons ────────────────────────────────────────────────────────────────
- * Discourse paints its SVG sprite icons with a hardcoded `fill` (measured on
- * the live site as rgb(123,123,123) in the header, rgb(152,152,152) in
- * controls) rather than `currentColor`. The result is that every icon ignores
- * the theme and sits at roughly 3:1 against our background — which is why the
- * header read as empty at a glance.
- *
- * Routing fill through currentColor is the single highest-impact rule in this
- * file: icons inherit whatever colour their button already has, so hover
- * states, disabled states and semantic colours all start working for free. */
+/* ── Icons ──────────────────────────────────────────────────────────────── */
 html[data-dfp] svg.d-icon,
 html[data-dfp] .d-icon {
-  /* `color: inherit` is the load-bearing half. Discourse sets a hardcoded
-   * `color` on the icon element itself (measured rgb(123,123,123) in the
-   * header), so `fill: currentColor` alone resolves right back to that grey.
-   * Inheriting from the button first is what makes the icon follow the theme,
-   * and it makes hover and disabled states work for free. */
+  /* Discourse sets a fixed grey `color` on icons, so inherit the button's first. */
   color: inherit;
   fill: currentColor;
 }
 
-/* ── Focus ────────────────────────────────────────────────────────────────
- * DevForum's focus treatment is inconsistent — some controls show a ring,
- * some show nothing. One rule, applied to everything focusable, is both more
- * accessible and less code than the status quo. */
+/* ── Focus ──────────────────────────────────────────────────────────────── */
 html[data-dfp] :focus-visible {
   outline: var(--dfp-focus-ring) solid var(--dfp-accent);
   outline-offset: 2px;
@@ -158,47 +139,22 @@ html[data-dfp] :focus:not(:focus-visible) {
   outline: none;
 }
 
-/* ── Selection ────────────────────────────────────────────────────────────
- * Its own pair, generated and asserted in build-tokens.ts. This used to be
- * `--dfp-accent-soft` under `--dfp-text` — a chip tint doing a highlighter's
- * job. Measured on the shipped hex it sat 0.067 / 0.062 / 0.095 / 0.040Δ from
- * surface-2 (dark / dim / black / light), the `<pre>` background people select
- * on most, against the 0.13Δ the generator calls perceptible: a dragged
- * selection was a faint stain on the dark themes and absent on light. Nothing
- * caught it because no assertion covered the pair; the generator now checks it
- * the way it checks `<mark>`, plus once more against surface-2. */
+/* ── Selection ──────────────────────────────────────────────────────────── */
 html[data-dfp] ::selection {
   background: var(--dfp-selection-bg);
   color: var(--dfp-selection-fg);
 }
 
 /* ── Highlighted text ───────────────────────────────────────────────────────
- * `<mark>`, which is what `==this==` compiles to in a post.
- *
- * Discourse sets `background: var(--highlight)` on it and sets no `color`, so
- * the foreground falls through to the browser's UA default `marktext` — BLACK.
- * DFP retargets `--highlight` to `--dfp-accent-soft`, a near-black navy built to
- * sit *behind* light text. The pair rendered black on dark navy: invisible. DFP
- * had no `mark` rule at all, which is why nothing caught it.
- *
- * Same shape as the `--secondary`-as-a-foreground bug: a variable retargeted for
- * one role, consumed in the other. Setting both halves here means neither
- * Discourse nor the UA gets to supply the missing one.
- *
- * Amber rather than the accent, deliberately — `::selection` above takes the
- * accent hue, and an author's highlight that looks identical to the reader's
- * own selection is unreadable in a different way. */
+ * Sets both colours: Discourse sets only the background, leaving the browser's black. */
 html[data-dfp] mark {
   background: var(--dfp-mark-bg);
   color: var(--dfp-mark-fg);
   padding: 0.06em 0.28em;
   border-radius: var(--dfp-r-xs);
-  /* Marks inherit the muted colour of a quote or an excerpt otherwise. */
   font-weight: inherit;
 }
 
-/* A selection *over* a mark has to stay legible too: without this the
- * selection's own foreground lands on the amber. */
 html[data-dfp] mark::selection {
   background: var(--dfp-accent);
   color: var(--dfp-on-accent);
@@ -218,19 +174,7 @@ html[data-dfp] a {
 }
 
 /* ── Typography inside posts ─────────────────────────────────────────────
- *
- * `:is(.cooked, .d-editor-preview)` on every prose rule from here to the
- * image rule, and the reason is the composer preview. It renders the same
- * cooked HTML as a post, and only three prose rules in the whole stylesheet
- * had a preview twin (pre, pre code, the details box) — so a `>` quote had its
- * rail in the post and not in the preview, a table had a header fill in one
- * and hairlines in the other, inline code had a chip in one and nothing in
- * the other. What you previewed was visibly not what you posted.
- *
- * `:is()` takes the specificity of its heaviest argument, and both arguments
- * are one class, so every rule keeps exactly the weight it had against
- * Discourse — the cascade that was bisected against the live site is
- * untouched; only the set of elements each rule reaches grows. */
+ * Each rule also matches the composer preview, which renders the same HTML. */
 html[data-dfp] :is(.cooked, .d-editor-preview) {
   font-size: var(--dfp-fs-md);
   line-height: var(--dfp-lh-body);
@@ -262,18 +206,7 @@ html[data-dfp] :is(.cooked, .d-editor-preview) p {
   margin-block: 0 var(--dfp-s-4);
 }
 
-/* A bare `>` quote — not the aside.quote a quote-reply produces.
- *
- * This was surface-1, which is what the post card is too (post.css), so inside
- * a plain post the quote had no fill at all and only the rail and the muted
- * colour marked it; inside a tinted staff, OP or solution card it read as a
- * darker hole. The quote-reply beside it sits at surface-2 with a hairline
- * (post.css, "Quotes"), so two kinds of quote in one thread looked like two
- * products. Same surface and the same hairline now, and the 3px rail is what
- * still says "quoted" rather than "replied to". post.css resets `aside.quote
- * blockquote` to transparent and borderless, so the quote-reply and the
- * solved-panel excerpt do not pick this up. The shorthand comes first so the
- * rail wins its own edge. */
+/* A bare `>` quote; post.css resets the one inside a quote-reply's aside.quote. */
 html[data-dfp] :is(.cooked, .d-editor-preview) blockquote {
   border: 1px solid var(--dfp-border);
   border-inline-start: 3px solid var(--dfp-border-strong);
@@ -285,13 +218,7 @@ html[data-dfp] :is(.cooked, .d-editor-preview) blockquote {
 }
 
 /* ── Tables ──────────────────────────────────────────────────────────────
- * Discourse's markdown pipeline wraps every cooked table in `div.md-table`,
- * and that wrapper is the scroll container. The table itself used to be
- * `display: block; overflow-x: auto` — a scroll container of its own that
- * throws away table layout: columns could no longer share the measure, so a
- * wide table never wrapped a cell and a narrow one had no width of its own.
- * The wrapper scrolls; the table is a table again, sized to its content and
- * capped at the column, which is where a three-column comparison belongs. */
+ * The `.md-table` wrapper Discourse adds scrolls, so the table can stay a table. */
 html[data-dfp] :is(.cooked, .d-editor-preview) .md-table {
   overflow-x: auto;
   max-width: 100%;
@@ -304,10 +231,7 @@ html[data-dfp] :is(.cooked, .d-editor-preview) table {
   border-collapse: collapse;
 }
 
-/* A table with no wrapper — cooked HTML baked before Discourse added it and
- * not rebaked since — keeps the old block-scroll shape, so it still cannot
- * push the page sideways. `max-content` capped at 100% then sizes the scroller
- * to the table rather than to the column. */
+/* Older posts have no wrapper, so their table scrolls itself. */
 html[data-dfp] :is(.cooked, .d-editor-preview) table:not(.md-table > table) {
   display: block;
   overflow-x: auto;
@@ -319,11 +243,7 @@ html[data-dfp] :is(.cooked, .d-editor-preview) table td {
   padding: var(--dfp-s-2) var(--dfp-s-3);
 }
 
-/* Surface-3, not surface-2, and a 2px rule under it. The card is surface-1
- * and surface-2 sits 0.031Δ above it on dark (#1c1f25 on #14171c) — a header
- * fill nobody could see, so a twelve-row benchmark was a grid of hairlines
- * with no top. The rule is the half that survives the light theme, where the
- * three surfaces are within 0.04Δ of each other and a fill alone would not. */
+/* surface-3 plus a rule, since surface-2 barely shows on the card. */
 html[data-dfp] :is(.cooked, .d-editor-preview) table th {
   background: var(--dfp-surface-3);
   border-block-end: 2px solid var(--dfp-border-strong);
@@ -332,11 +252,7 @@ html[data-dfp] :is(.cooked, .d-editor-preview) table th {
   text-align: start;
 }
 
-/* Striping mixed from the text colour rather than a surface token, for the
- * reason post.css gives for the post-chrome hover: in the light theme the
- * surfaces are near-white and a surface-based stripe vanishes, while 4% of the
- * text colour reads on every theme. 4% is a whisper on purpose — enough to
- * follow a row across five columns, not enough to compete with the header. */
+/* Mixed from the text colour, since a surface-based stripe vanishes on light. */
 html[data-dfp] :is(.cooked, .d-editor-preview) table tbody tr:nth-child(even) td {
   background: color-mix(in oklab, var(--dfp-text) 4%, transparent);
 }
@@ -348,9 +264,7 @@ html[data-dfp] :is(.cooked, .d-editor-preview) img:not(.emoji):not(.avatar) {
 }
 
 /* ── Theme "off" ─────────────────────────────────────────────────────────
- * Tokens stay defined so JS features that read them keep working, but every
- * visual change stands down. This is the setting for someone who wants the
- * features and none of the redesign. */
+ * Tokens stay defined for the features that read them; the forum's look returns. */
 html[data-dfp][data-dfp-theme="off"] {
   --primary: initial;
   --secondary: initial;

@@ -2,24 +2,7 @@ import type { DfpModule } from "../../core/registry";
 import type { PluginApi } from "../types";
 import { onDomChange } from "../dom-watch";
 
-/**
- * Fold the "who liked this" list down to a handful of faces.
- *
- * Expanding the likers on a popular post drops the whole list into the page —
- * the post this was built against has 83, which is two full-width rows of 24px
- * thumbnails sitting under the action bar. No amount of styling makes that
- * calm: Roblox avatars are individually colourful, so at that count the block
- * reads as visual noise and outweighs the post it belongs to. It was restyled
- * twice before arriving at the obvious answer, which is to show fewer.
- *
- * Nothing is lost. The overflow is hidden in CSS, not removed, and one click
- * brings it back — the same "+N" affordance the group chips use, so a reader
- * meets one pattern for "there is more here" rather than two.
- *
- * Only the like list is ever this long in practice, but the module is written
- * against `.small-user-list` generally so the read list behaves the same way if
- * it is ever populated.
- */
+// Folds a long "liked this" list to a few faces; CSS hides the rest behind "+N others".
 
 const LIMIT = 12;
 const STATE = "data-dfp-faces";
@@ -30,21 +13,10 @@ function enhance(list: HTMLElement): void {
   if (!content) return;
 
   const faces = [...content.querySelectorAll<HTMLElement>("a")];
-  /* Idempotency is checked by looking for the button rather than by stamping
-   * the list. Discourse re-renders this content when the list is collapsed and
-   * reopened, which would throw away the button while leaving any marker
-   * attribute behind — and the list would then never be folded again. */
+  // Check for the button, not a stamp: re-renders drop the button but would keep a stamp.
   const existing = content.querySelector<HTMLElement>(".dfp-face-more");
 
-  /* Clicking the like count a second time collapses the list by emptying it in
-   * place: `--expanded` comes off and the anchors go from 84 to 0, but the
-   * `.small-user-list` and its content element both stay. The button is a child
-   * Discourse knows nothing about, so it survived the cull and sat there alone
-   * under the action bar — a "Show fewer" pill controlling nothing. Anything
-   * this module added has to come back out when the faces do.
-   *
-   * This branch is also the "fewer than the threshold" case, which is why it is
-   * a count test rather than a check for `--expanded`. */
+  // Collapsing empties the list in place, so the button must leave with the faces.
   if (faces.length <= LIMIT + 2) {
     if (existing) existing.remove();
     list.removeAttribute(STATE);
@@ -76,10 +48,7 @@ function enhance(list: HTMLElement): void {
   });
 
   list.setAttribute(STATE, "shut");
-  /* After "liked this", not before it: collapsed the row reads
-   * "[faces] liked this +71 others", and expanded it reads
-   * "[faces] liked this Show fewer". Putting the button first would produce
-   * "Show fewer liked this". */
+  // Last, so the row reads "[faces] liked this +71 others".
   content.appendChild(more);
 }
 
@@ -93,12 +62,10 @@ export function facepile(_api: PluginApi): DfpModule {
     budgetMs: 60,
 
     install() {
-      // Deferred: a topic can hold a hundred posts, and a synchronous sweep is
-      // charged against the install budget.
+      // Deferred so the first sweep isn't charged to the install budget.
       queueMicrotask(() => scan(document));
 
-      /* The list is empty until someone opens it, so the interesting event is
-       * always a mutation rather than a page change. */
+      // The list fills only when opened, so mutations, not page changes, drive this.
       onDomChange((records) => {
         for (const rec of records) {
           for (const node of rec.addedNodes) {
@@ -106,17 +73,8 @@ export function facepile(_api: PluginApi): DfpModule {
             if (node.classList.contains("small-user-list")) enhance(node);
             else scan(node);
           }
-          /* Discourse fills an existing list in place, which shows up as nodes
-           * added to `.small-user-list-content` rather than a new list.
-           *
-           * Deliberately NOT gated on `rec.addedNodes.length`. Collapsing the
-           * list only ever removes nodes, so that guard meant the module never
-           * heard about a collapse and its button was left behind controlling
-           * nothing. Re-running `enhance` handles both directions.
-           *
-           * It cannot loop: adding or removing the button mutates the content
-           * and calls `enhance` again, which returns immediately because the
-           * button now agrees with the face count either way. */
+          // Lists fill and empty in place, so any change re-runs enhance, removals too.
+          // No loop: enhance changes nothing once the button matches the face count.
           if (rec.target instanceof HTMLElement) {
             const list = rec.target.closest<HTMLElement>(".small-user-list");
             if (list) enhance(list);

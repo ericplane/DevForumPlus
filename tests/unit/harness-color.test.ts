@@ -1,15 +1,7 @@
 import { colorTools } from "../../scripts/harness-color";
 
-/**
- * The colour maths check-harness.ts ships into the page.
- *
- * It grades every run of text in the harness, and a wrong matrix or a
- * mis-parsed alpha does not fail loudly — it grades a black-on-black bar as
- * fine, which is the failure the audit exists to catch. So the conversions are
- * pinned to known answers here: CSS Color 4's own examples for OKLab, the WCAG
- * reference pair for contrast, and the serialisations Chromium was measured
- * to produce for the computed values of this stylesheet.
- */
+/** The colour maths check-harness.ts ships into the page, pinned to known answers.
+ * A wrong matrix fails silently, grading black-on-black as fine. */
 
 let pass = 0;
 let fail = 0;
@@ -90,7 +82,6 @@ console.log("\n── WCAG contrast ──────────────�
   check(near(t.contrast(white, white), 1, 1e-9), "a colour against itself is 1:1");
   // #767676 on white is the canonical "just passes 4.5:1" pair.
   check(near(t.contrast([0x76, 0x76, 0x76, 1], white), 4.54, 0.01), "#767676 on white is 4.54:1");
-  // The composer bar as it shipped: page background as ink on the surface.
   check(t.contrast([12, 14, 20, 1], [20, 23, 28, 1]) < 1.1, "rgb(12,14,20) on rgb(20,23,28) — the Saving bar — is ~1:1");
 }
 

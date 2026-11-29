@@ -1,7 +1,7 @@
 {
   "name": "devforum-plus",
   "displayName": "DevForum Plus",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "description": "A faster, cleaner, more capable devforum.roblox.com.",
@@ -16,7 +16,7 @@
     "build:firefox": "npm run prebuild && wxt build -b firefox",
     "zip": "npm run prebuild && wxt zip && wxt zip -b firefox && npm run check:bundle",
     "compile": "tsc --noEmit",
-    "test": "tsx tests/unit/detect.test.ts && tsx tests/unit/highlight.test.ts && tsx tests/unit/protocol.test.ts && tsx tests/unit/registry.test.ts && tsx tests/unit/links.test.ts && tsx tests/unit/composer.test.ts && tsx tests/unit/platform.test.ts && tsx tests/unit/stale-answer.test.ts && tsx tests/unit/isolated-bridge.test.ts && tsx tests/unit/prefetch.test.ts && tsx tests/unit/settings-schema.test.ts && tsx tests/unit/cascade-guards.test.ts && tsx tests/unit/selection-tokens.test.ts && tsx tests/unit/font-scale.test.ts && tsx tests/unit/topic-excerpts.test.ts && tsx tests/unit/command-palette.test.ts && tsx tests/unit/docs-card.test.ts && tsx tests/unit/docs-card-hover.test.ts && tsx tests/unit/entity-cards.test.ts && tsx tests/unit/timeline-marks.test.ts && tsx tests/unit/topic-toggles.test.ts && tsx tests/unit/harness-color.test.ts",
+    "test": "tsx tests/unit/detect.test.ts && tsx tests/unit/highlight.test.ts && tsx tests/unit/protocol.test.ts && tsx tests/unit/registry.test.ts && tsx tests/unit/boot.test.ts && tsx tests/unit/links.test.ts && tsx tests/unit/composer.test.ts && tsx tests/unit/platform.test.ts && tsx tests/unit/stale-answer.test.ts && tsx tests/unit/isolated-bridge.test.ts && tsx tests/unit/prefetch.test.ts && tsx tests/unit/settings-schema.test.ts && tsx tests/unit/cascade-guards.test.ts && tsx tests/unit/selection-tokens.test.ts && tsx tests/unit/font-scale.test.ts && tsx tests/unit/topic-excerpts.test.ts && tsx tests/unit/command-palette.test.ts && tsx tests/unit/docs-card.test.ts && tsx tests/unit/docs-card-hover.test.ts && tsx tests/unit/entity-cards.test.ts && tsx tests/unit/timeline-marks.test.ts && tsx tests/unit/topic-toggles.test.ts && tsx tests/unit/harness-color.test.ts && tsx tests/unit/topic-list-signals.test.ts && tsx tests/unit/quiet-replies.test.ts && tsx tests/unit/original-post.test.ts && tsx tests/unit/composer-settings.test.ts && tsx tests/unit/options-search.test.ts && tsx tests/unit/code-analysis-limit.test.ts && tsx tests/unit/code-chrome.test.ts && tsx tests/unit/bookmark-collections.test.ts && tsx tests/unit/post-preview.test.ts && tsx tests/unit/search-results.test.ts && tsx tests/unit/strike-writer.test.ts && tsx tests/unit/profile-info.test.ts && tsx tests/unit/homepage-settings.test.ts && tsx tests/unit/home-categories.test.ts && tsx tests/unit/options-homepage.test.ts && tsx tests/unit/homepage.test.ts",
     "tokens": "tsx scripts/build-tokens.ts",
     "postinstall": "wxt prepare",
     "harness": "tsx scripts/build-harness.ts",
@@ -34,6 +34,8 @@
   "devDependencies": {
     "@types/chrome": "^0.2.5",
     "@types/node": "^24.13.4",
+    "esbuild": "^0.28.2",
+    "linkedom": "^0.18.13",
     "playwright-core": "^1.62.1",
     "tsx": "^4.23.11",
     "typescript": "^7.0.2",

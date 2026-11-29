@@ -1,11 +1,4 @@
-/**
- * Hand-written types for the Discourse internals we touch.
- *
- * These are not public API. They describe what devforum.roblox.com actually
- * exposed at the time of writing (Discourse 3.5.0.beta3-dev, PLUGIN_API_VERSION
- * 2.1.1) and exist so that a shape change shows up as a type error here rather
- * than as `undefined is not a function` inside Discourse's render loop.
- */
+// Hand-written types for the Discourse internals DFP touches; not public API.
 
 export type AmdFactory = (...deps: unknown[]) => unknown;
 
@@ -54,7 +47,8 @@ export interface PluginApi {
 }
 
 export interface PluginApiModule {
-  PLUGIN_API_VERSION: string;
+  /** Missing on newer forum builds. */
+  PLUGIN_API_VERSION?: string;
   withPluginApi(version: string, callback: (api: PluginApi) => void): void;
 }
 
@@ -74,10 +68,13 @@ export interface DiscourseTopic {
   has_accepted_answer?: boolean;
   accepted_answer?: unknown;
   pinned?: boolean;
+  /** Set when this user clicked the pin to unpin the topic for themselves. */
+  unpinned?: boolean;
   closed?: boolean;
   archived?: boolean;
   unseen?: boolean;
-  tags?: string[];
+  /** Plain names on older builds, `{ id, name, slug }` objects on newer ones. */
+  tags?: (string | { name?: string; slug?: string })[];
 }
 
 declare global {

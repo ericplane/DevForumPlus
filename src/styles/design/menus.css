@@ -1,0 +1,588 @@
+/* Design language: menus, popovers and DFP panels.
+ * Hover and selected states are translucent shifts, so they show on any surface. */
+
+/* ── One treatment for anything that floats ──────────────────────────────
+ * Discourse's native menu rows and separators read these three variables. */
+html[data-dfp][data-dfp-theme] :is(.menu-panel, .fk-d-menu) {
+  --d-hover: var(--dfp-shift-200);
+  --d-selected: var(--dfp-shift-200);
+  --content-border-color: var(--dfp-divider);
+}
+
+html[data-dfp][data-dfp-theme] .menu-panel,
+html[data-dfp][data-dfp-theme] .fk-d-menu {
+  background: var(--dfp-popover);
+  border-color: var(--dfp-popover-edge);
+  border-radius: var(--dfp-r-sm);
+  box-shadow: var(--dfp-e-3);
+}
+
+/* d-menu rows are Discourse buttons, but read as body text, not bold labels. */
+html[data-dfp][data-dfp-theme] :is(.menu-panel, .fk-d-menu) .dropdown-menu__item > .btn {
+  font-weight: var(--dfp-fw-normal);
+}
+
+html[data-dfp][data-dfp-theme] .menu-panel li a:hover,
+html[data-dfp][data-dfp-theme] .quick-access-panel li:hover,
+html[data-dfp][data-dfp-theme] .user-menu .menu-panel li:hover {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+/* ── User menu ───────────────────────────────────────────────────────────── */
+
+html[data-dfp][data-dfp-theme] .user-menu .quick-access-panel {
+  border-top-color: var(--dfp-divider);
+}
+
+/* Only the <li> paints the hover: two translucent overlays would stack darker. */
+html[data-dfp][data-dfp-theme] .user-menu li:is(.notification, .bookmark, .message):hover,
+html[data-dfp][data-dfp-theme] .user-menu li:is(.notification, .bookmark, .message):focus-within {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .user-menu .quick-access-panel li a:hover {
+  background: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .user-menu li:is(.notification, .bookmark, .message) .item-label {
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-normal);
+}
+
+html[data-dfp][data-dfp-theme] .user-menu li:is(.notification, .bookmark, .message) .item-description {
+  color: var(--dfp-text-2);
+  line-height: 1.4;
+}
+
+/* The notification rows on /u/<name>/notifications, styled like the menu's. */
+html[data-dfp][data-dfp-theme] .user-notifications-list .item-label {
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-normal);
+}
+
+html[data-dfp][data-dfp-theme] .user-notifications-list .item-description {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+}
+
+/* The 2px drop centres the icon on the label's first line. */
+html[data-dfp][data-dfp-theme] .user-menu li:is(.notification, .bookmark, .message) > a > .d-icon {
+  inline-size: 16px;
+  block-size: 16px;
+  margin-block-start: 2px;
+}
+
+/* Unread is the topic list's new-topic dot at the row's end, not bold text. */
+html[data-dfp][data-dfp-theme] .user-menu li.notification:not(.read),
+html[data-dfp][data-dfp-theme] .quick-access-panel li.notification:not(.read) {
+  background: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .user-menu li.notification:not(.read):hover,
+html[data-dfp][data-dfp-theme] .user-menu li.notification:not(.read):focus-within {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .user-menu li.notification:not(.read) .item-label {
+  font-weight: var(--dfp-fw-normal);
+}
+
+html[data-dfp][data-dfp-theme] .user-menu li.notification:not(.read) .item-description {
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .user-menu li.notification > a {
+  position: relative;
+}
+
+html[data-dfp][data-dfp-theme] .user-menu li.notification:not(.read) > a {
+  padding-inline-end: 24px;
+}
+
+html[data-dfp][data-dfp-theme] .user-menu li.notification:not(.read) > a::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 10px;
+  inset-block-start: 14px;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--dfp-accent);
+}
+
+/* :where() keeps this light so the per-type icon colours (liked, replied) still win. */
+html[data-dfp][data-dfp-theme] .user-menu li:where(.notification, .bookmark, .message) .d-icon {
+  color: var(--dfp-text-2);
+}
+
+/* Tab rail. */
+html[data-dfp][data-dfp-theme] .user-menu .menu-tabs-container {
+  border-inline-start-color: var(--dfp-divider);
+  background: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .user-menu .menu-tabs-container .btn,
+html[data-dfp][data-dfp-theme] .user-menu .user-menu-tab {
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .user-menu .menu-tabs-container .btn:hover,
+html[data-dfp][data-dfp-theme] .user-menu .user-menu-tab:hover,
+html[data-dfp][data-dfp-theme] .user-menu .menu-tabs-container .btn.active,
+html[data-dfp][data-dfp-theme] .user-menu .user-menu-tab.active {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+/* No tile behind each tab's icon: the whole tab is the selection. */
+html[data-dfp][data-dfp-theme] .user-menu.revamped .tabs-list .btn .d-icon {
+  background-color: transparent;
+  color: inherit;
+}
+
+/* A circle for one digit, a pill for more; the clear ring shows the tab's fill. */
+html[data-dfp][data-dfp-theme] .user-menu .user-menu-tab .badge-notification {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-inline-size: 16px;
+  block-size: 16px;
+  padding: 0 4px;
+  border-color: transparent;
+  background-clip: padding-box;
+  font-size: 10px;
+  line-height: 1;
+}
+
+/* Rail labels: short names, since the accessible name repeats the unread count.
+ * Plain English is safe: the forum has no user locales. */
+html[data-dfp][data-dfp-theme] .user-menu .user-menu-tab::after {
+  font-size: 11px;
+  font-weight: var(--dfp-fw-normal);
+  line-height: 1.2;
+}
+
+html[data-dfp][data-dfp-theme] .user-menu #user-menu-button-all-notifications::after { content: "All"; }
+html[data-dfp][data-dfp-theme] .user-menu #user-menu-button-replies::after { content: "Replies"; }
+html[data-dfp][data-dfp-theme] .user-menu #user-menu-button-likes::after { content: "Likes"; }
+html[data-dfp][data-dfp-theme] .user-menu #user-menu-button-messages::after { content: "Messages"; }
+html[data-dfp][data-dfp-theme] .user-menu #user-menu-button-bookmarks::after { content: "Bookmarks"; }
+html[data-dfp][data-dfp-theme] .user-menu #user-menu-button-other-notifications::after { content: "Other"; }
+html[data-dfp][data-dfp-theme] .user-menu #user-menu-button-profile::after { content: "Profile"; }
+html[data-dfp][data-dfp-theme] .user-menu #user-menu-button-review-queue::after { content: "Review"; }
+
+/* Footer buttons. */
+html[data-dfp][data-dfp-theme] .user-menu .panel-body-bottom {
+  border-top-color: var(--dfp-divider);
+}
+
+html[data-dfp][data-dfp-theme] .user-menu .panel-body-bottom .btn {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .user-menu .panel-body-bottom .btn:hover {
+  background: var(--dfp-shift-400);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+/* ── Notification-level menu (Watching / Tracking / Normal / Muted) ───────── */
+html[data-dfp][data-dfp-theme] .notifications-tracking-btn:hover {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .notifications-tracking-btn .d-icon {
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .notifications-tracking-btn__label {
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-normal);
+}
+
+/* Not the muted grey: the description must hold contrast on the hover overlay too. */
+html[data-dfp][data-dfp-theme] .notifications-tracking-btn__description {
+  color: var(--dfp-text-2);
+  line-height: 1.4;
+}
+
+html[data-dfp][data-dfp-theme] .notifications-tracking-btn.-selected {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .notifications-tracking-btn.-selected:hover {
+  background: var(--dfp-shift-300);
+}
+
+html[data-dfp][data-dfp-theme] .notifications-tracking-btn.-selected .notifications-tracking-btn__label {
+  color: var(--dfp-text);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .notifications-tracking-btn.-selected .d-icon {
+  color: var(--dfp-text);
+}
+
+/* ── Topic tools ─────────────────────────────────────────────────────────
+ * The trigger keeps its 12px size so the label and chevron fit the rail. */
+html[data-dfp][data-dfp-theme] .dfp-topic-toggles > button.btn.dfp-reading-trigger {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+  border-radius: var(--dfp-r-sm);
+  color: var(--dfp-text);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-topic-toggles > button.btn.dfp-reading-trigger:hover,
+html[data-dfp][data-dfp-theme] .dfp-topic-toggles > button.btn.dfp-reading-trigger[aria-expanded="true"] {
+  background: var(--dfp-shift-400);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] :where(.dfp-topic-toggles) .btn {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] :where(.dfp-topic-toggles) .btn:where(:hover) {
+  background: var(--dfp-shift-400);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-reading-panel {
+  padding: var(--dfp-s-2);
+  background: var(--dfp-popover);
+  border-color: var(--dfp-popover-edge);
+  border-radius: var(--dfp-r-sm);
+}
+
+/* The panel sits in the timeline rail, so the rail's button look is reset here. */
+html[data-dfp][data-dfp-theme] .dfp-reading-panel .dfp-reading-controls > .btn {
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--dfp-r-sm);
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-normal);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-reading-panel .dfp-reading-controls > .btn:disabled {
+  background: transparent;
+  color: var(--dfp-text-3);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-reading-panel .dfp-reading-controls > .btn:where(:hover, :focus-visible):not(:disabled) {
+  background: var(--dfp-shift-200);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+/* Switch tracks, off and on. */
+html[data-dfp][data-dfp-theme] .dfp-reading-controls > [aria-pressed]::before {
+  background: var(--dfp-shift-300);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-reading-controls > [aria-pressed="true"]::before {
+  background: var(--dfp-accent-strong);
+}
+
+/* Sections (key replies). */
+html[data-dfp][data-dfp-theme] .dfp-reading-panel > section {
+  border-block-start-color: var(--dfp-divider);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-reading-panel > section > h3 {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-key-replies li,
+html[data-dfp][data-dfp-theme] .dfp-key-reply {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-key-reply:hover,
+html[data-dfp][data-dfp-theme] .dfp-key-reply:focus-visible {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+/* ── Bookmark collections (profile → Bookmarks) ────────────────────────── */
+html[data-dfp][data-dfp-theme] .dfp-bookmark-collections {
+  border-color: var(--dfp-stroke-emphasis);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-heading {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-bold);
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+
+/* Filter chips, shaped like the search page's quick filters. */
+html[data-dfp][data-dfp-theme] .dfp-bookmark-filters .btn {
+  box-sizing: border-box;
+  min-block-size: 32px;
+  padding: 0 var(--dfp-s-3);
+  border-radius: var(--dfp-r-full);
+  font-size: var(--dfp-fs-sm);
+}
+
+/* Hover is named too, or the shared button hover turns the label the fill's colour. */
+html[data-dfp][data-dfp-theme] .dfp-bookmark-filters .btn[aria-pressed="true"],
+html[data-dfp][data-dfp-theme] .dfp-bookmark-filters .btn[aria-pressed="true"]:hover {
+  background: var(--dfp-sub-emphasis-bg);
+  border-color: transparent;
+  color: var(--dfp-sub-emphasis-fg);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-extra {
+  border-top-color: var(--dfp-stroke-default);
+}
+
+/* Name fields, here and in the bookmark menu. Focus is the link blue, for 3:1. */
+html[data-dfp][data-dfp-theme] .dfp-bookmark-name {
+  background: transparent;
+  border-color: var(--dfp-stroke-default);
+  border-radius: var(--dfp-r-sm);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-name::placeholder {
+  color: var(--dfp-text-3);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-name:focus,
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__create .dfp-bookmark-name:focus-visible {
+  border-color: var(--dfp-accent);
+  box-shadow: none;
+  outline: none;
+}
+
+/* Checkboxes in both places, drawn by hand: the browser's own box can't be themed. */
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__choice input[type="checkbox"],
+html[data-dfp][data-dfp-theme] .dfp-bookmark-choices input[type="checkbox"] {
+  appearance: none;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  inline-size: 16px;
+  block-size: 16px;
+  background: transparent;
+  border: 1px solid var(--dfp-text-3);
+  border-radius: var(--dfp-r-xs);
+  cursor: pointer;
+  transition:
+    background-color var(--dfp-dur-1) var(--dfp-ease),
+    border-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__choice input[type="checkbox"]::before,
+html[data-dfp][data-dfp-theme] .dfp-bookmark-choices input[type="checkbox"]::before {
+  content: "";
+  inline-size: 10px;
+  block-size: 10px;
+  background: var(--dfp-on-accent);
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  transform: scale(0);
+  transition: transform var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__choice input[type="checkbox"]:hover,
+html[data-dfp][data-dfp-theme] .dfp-bookmark-choices input[type="checkbox"]:hover {
+  border-color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__choice input[type="checkbox"]:checked,
+html[data-dfp][data-dfp-theme] .dfp-bookmark-choices input[type="checkbox"]:checked {
+  background: var(--dfp-accent-strong);
+  border-color: var(--dfp-accent-strong);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__choice input[type="checkbox"]:checked::before,
+html[data-dfp][data-dfp-theme] .dfp-bookmark-choices input[type="checkbox"]:checked::before {
+  transform: scale(1);
+}
+
+/* An outline, not a blue edge: the edge alone would make a focused box fainter. */
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__choice input[type="checkbox"]:focus-visible,
+html[data-dfp][data-dfp-theme] .dfp-bookmark-choices input[type="checkbox"]:focus-visible {
+  box-shadow: none;
+  outline: var(--dfp-focus-ring) solid var(--dfp-accent);
+  outline-offset: 2px;
+}
+
+/* ── Collections in the post bookmark menu ─────────────────────────────── */
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu {
+  border-block-start-color: var(--dfp-divider);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__label {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__choice {
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__choice:hover {
+  background: var(--dfp-shift-200);
+}
+
+/* Named in full: the menu-item mixin's hover outranks the shared .btn-default one. */
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__create .btn {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__create .btn:hover {
+  background: var(--dfp-shift-400);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu .dfp-bookmark-note,
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu .dfp-bookmark-status {
+  font-size: var(--dfp-fs-xs);
+}
+
+/* "Manage collections" is drawn as a link; the weight tokens have no 500. */
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__manage {
+  color: var(--dfp-accent);
+  font-weight: 500;
+  text-underline-offset: 4px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-bookmark-menu__manage:hover {
+  color: var(--dfp-accent);
+  text-decoration: underline;
+}
+
+/* ── Header quick search ───────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .search-menu .search-input,
+html[data-dfp][data-dfp-theme] .search-menu-container .search-input {
+  background: transparent;
+  border-color: var(--dfp-stroke-default);
+  border-radius: var(--dfp-r-sm);
+}
+
+html[data-dfp][data-dfp-theme] .search-menu .search-input:focus-within,
+html[data-dfp][data-dfp-theme] .search-menu-container .search-input:focus-within {
+  border-color: var(--dfp-accent);
+  box-shadow: none;
+}
+
+/* A .search-result-<type> group holds li.item > a.search-link rows.
+ * Only the <li> paints the hover, so overlays never stack. */
+html[data-dfp][data-dfp-theme] .search-menu .results .search-result-topic:hover {
+  background: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .search-menu .results li:is(:hover, :focus-within) {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .search-menu .results .search-link:is(:hover, :focus) {
+  background: transparent;
+}
+
+/* Regular titles, so the matched term's bold stands out. */
+html[data-dfp][data-dfp-theme] .search-menu .results .search-result-topic .topic-title {
+  font-weight: var(--dfp-fw-normal);
+}
+
+/* The excerpt, two lines at most; its colour is deliberately left to Discourse. */
+html[data-dfp][data-dfp-theme] .search-menu .results .search-link .blurb {
+  display: -webkit-box;
+  margin-block-start: 2px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--dfp-fs-xs);
+  line-height: calc(4 / 3);
+}
+
+html[data-dfp][data-dfp-theme] .search-menu .results .search-link .blurb :is(strong, .search-highlight) {
+  color: var(--dfp-text);
+  font-weight: var(--dfp-fw-semibold);
+}
+
+/* The quick tip's "#", "@" and "in:" tokens. */
+html[data-dfp][data-dfp-theme] .search-random-quick-tip .tip-label {
+  background: var(--dfp-shift-300);
+  border-radius: var(--dfp-r-xs);
+  color: var(--dfp-text);
+}
+
+/* ── User card in a d-menu ───────────────────────────────────────────────
+ * The menu is the one surface, so the card drops its own fill and shadow. */
+html[data-dfp][data-dfp-theme] .fk-d-menu :is(.user-card, .group-card).show {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+/* ── Topic hover card ──────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .dfp-topic-preview {
+  background: var(--dfp-popover);
+  border-color: var(--dfp-popover-edge);
+  border-radius: var(--dfp-r-sm);
+  box-shadow: var(--dfp-e-3);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-topic-card__title {
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+  line-height: 1.4;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-topic-card__excerpt {
+  line-height: 1.4;
+}
+
+/* Chips. Solved and stale keep their status tints. */
+html[data-dfp][data-dfp-theme] .dfp-topic-card__badge {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
+  padding: 0 var(--dfp-s-2);
+  border-radius: var(--dfp-r-full);
+  font-weight: var(--dfp-fw-medium);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-topic-card__badge--closed,
+html[data-dfp][data-dfp-theme] .dfp-topic-card__badge.dfp-topic-card__badge--category {
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text-2);
+}
+
+/* The plain amber is under 4.5:1 on its tint, so it is lifted toward the text colour. */
+html[data-dfp][data-dfp-theme] .dfp-topic-card__badge--stale {
+  color: color-mix(in oklab, var(--dfp-deprecated) 80%, var(--dfp-text));
+}
+
+html[data-dfp][data-dfp-theme] .dfp-topic-card__dot {
+  box-shadow: inset 0 0 0 1px var(--dfp-swatch-ring);
+}

@@ -2,26 +2,8 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/**
- * Cascade guards for the list and post stylesheets, checked against the
- * Discourse selectors they have to beat.
- *
- * The bug this exists for: the j/k cursor rule for list rows was written at
- * (0,3,2), which is exactly the weight of Discourse's own
- * `.topic-list tr.selected td:first-of-type` bar. DFP's sheet is injected
- * through the manifest and Blink orders injected sheets before the document's
- * own, so at a tie the page wins — the stock 3px bar kept painting on top of
- * the new outline, and nothing said so because a specificity tie is invisible
- * to every check that reads only our own CSS. These assertions read our
- * selectors AND the Discourse ones (quoted from 3.5.0.beta3, the build the
- * fixture was transcribed from) through one specificity calculator, so "ours
- * outranks theirs" is a number rather than a belief.
- *
- * The same file guards the two other shapes found in that review: the list
- * chrome band, which has to land on Discourse's flex ITEMS rather than stack
- * under their container, and the excerpt clamp box, which must never be wider
- * than its cell.
- */
+/** Cascade guards: our list and post selectors against the Discourse ones they must beat.
+ * Blink orders injected sheets before the page's own, so at a specificity tie the page wins. */
 
 let pass = 0;
 let fail = 0;
@@ -35,9 +17,7 @@ const root = resolve(here, "../..");
 const read = (rel: string) => readFileSync(resolve(root, rel), "utf8").replace(/\r\n/g, "\n");
 
 // ── Specificity ─────────────────────────────────────────────────────────────
-// (ids, classes, elements), per Selectors Level 4: attributes and pseudo-classes
-// count as classes, pseudo-elements as elements, `:is()`/`:not()`/`:has()` take
-// their heaviest argument and `:where()` takes nothing.
+// Selectors 4: `:is()`/`:not()`/`:has()` count their heaviest argument, `:where()` nothing.
 
 type Spec = [number, number, number];
 
@@ -185,8 +165,7 @@ if (firstCell) {
   beats(ours, ".topic-list-item.selected td:first-of-type", "first-cell vs its glimmer twin");
 }
 
-// The cursor must win the rest tint on a solved or pinned row by ORDER, since
-// it cannot by weight — all three are (0,3,2).
+// The cursor beats a solved or pinned tint by order, since all three weigh (0,3,2).
 for (const tinted of [
   "html[data-dfp] .topic-list-item.dfp-solved > td",
   "html[data-dfp] .topic-list-item.pinned > td",
@@ -219,8 +198,7 @@ console.log("── topic-list.css / tokens.css: list chrome band ────�
 const band = list.find((r) => /margin-block-end:\s*var\(--dfp-list-nav-y\)/.test(r.body));
 check(!!band, "a rule sets margin-block-end from --dfp-list-nav-y");
 if (band) {
-  // The three flex items that carry Discourse's `--nav-space`; a margin on
-  // their container stacks under the band instead of replacing it.
+  // The flex items carry `--nav-space`; a margin on their container would stack under it.
   const pairs: [string, string][] = [
     ["html[data-dfp] .navigation-container #navigation-bar", "#navigation-bar"],
     ["html[data-dfp] .navigation-container .navigation-controls", ".navigation-controls"],
@@ -267,8 +245,7 @@ check(!!card, "post cursor card rule exists");
 check(!!card && /outline\s*:/.test(card.body), "post cursor is drawn as an outline");
 check(!!card && !/border-color\s*:/.test(card.body), "post cursor does not touch border-color");
 if (card) {
-  // Why it is an outline: the tints own border-color at a weight the cursor
-  // cannot reach without an id or a stacked class.
+  // An outline, because the tints own border-color at a weight the cursor can't reach.
   const staff = post.find((r) =>
     r.selectors.includes("html[data-dfp] .topic-post:has(.names .staff) > article.boxed"),
   );

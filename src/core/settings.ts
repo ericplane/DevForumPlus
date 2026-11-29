@@ -7,11 +7,7 @@ import {
 const AREA = "sync";
 const KEY = "settings";
 
-/**
- * Settings live in chrome.storage.sync so they roam with the user's profile.
- * The sync quota is small (~100KB total, 8KB per item); the schema is
- * deliberately kept to scalars and a flat module map so we never approach it.
- */
+/** Settings roam in storage.sync, which allows only 8KB per item and ~100KB total. */
 export async function getSettings(): Promise<DfpSettings> {
   try {
     const stored = await chrome.storage[AREA].get(KEY);
@@ -21,22 +17,41 @@ export async function getSettings(): Promise<DfpSettings> {
   }
 }
 
-export async function setSettings(patch: Partial<DfpSettings>): Promise<DfpSettings> {
-  const current = await getSettings();
-  const next = normalizeSettings({ ...current, ...patch });
-  await chrome.storage[AREA].set({ [KEY]: next });
+export type SettingsPatch = Omit<Partial<DfpSettings>, "composer"> & {
+  composer?: Partial<DfpSettings["composer"]>;
+};
+
+/** Queues writes so quick changes don't overwrite each other. */
+let writes: Promise<unknown> = Promise.resolve();
+function writeSettings(make: () => Promise<DfpSettings>): Promise<DfpSettings> {
+  const next = writes.then(make);
+  writes = next.catch(() => undefined);
   return next;
 }
 
-export async function resetSettings(): Promise<DfpSettings> {
-  await chrome.storage[AREA].set({ [KEY]: DEFAULT_SETTINGS });
-  return DEFAULT_SETTINGS;
+export function setSettings(patch: SettingsPatch): Promise<DfpSettings> {
+  return writeSettings(async () => {
+    const current = await getSettings();
+    const next = normalizeSettings({
+      ...current,
+      ...patch,
+      modules: { ...current.modules, ...patch.modules },
+      composer: { ...current.composer, ...patch.composer },
+      trimNetwork: { ...current.trimNetwork, ...patch.trimNetwork },
+    });
+    await chrome.storage[AREA].set({ [KEY]: next });
+    return next;
+  });
 }
 
-/**
- * Subscribe to changes from any surface — popup, options page, another tab, or
- * a sync push from a different device. Returns an unsubscribe function.
- */
+export function resetSettings(): Promise<DfpSettings> {
+  return writeSettings(async () => {
+    await chrome.storage[AREA].set({ [KEY]: DEFAULT_SETTINGS });
+    return DEFAULT_SETTINGS;
+  });
+}
+
+/** Fires on changes from any page, tab or device; returns an unsubscribe function. */
 export function onSettingsChanged(fn: (settings: DfpSettings) => void): () => void {
   const listener = (
     changes: Record<string, chrome.storage.StorageChange>,

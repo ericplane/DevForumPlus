@@ -1,0 +1,281 @@
+/* Collections enhance native bookmark rows without moving their content. */
+:root[data-dfp] .dfp-bookmark-collections {
+  padding: 16px;
+  margin-block: 12px 20px;
+  border: 1px solid var(--dfp-border);
+  border-radius: var(--dfp-r-md);
+  background: var(--dfp-surface-1);
+}
+:root[data-dfp] .dfp-bookmark-heading { margin: 0 0 6px; font-size: 1.1rem; }
+:root[data-dfp] .dfp-bookmark-note { margin-block: 6px 12px; color: var(--dfp-text-2); font-size: .875rem; }
+:root[data-dfp] .dfp-bookmark-filters,
+:root[data-dfp] .dfp-bookmark-form,
+:root[data-dfp] .dfp-bookmark-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+:root[data-dfp] .dfp-bookmark-filters { margin-block: 12px; }
+:root[data-dfp] .dfp-bookmark-filters button[aria-pressed="true"] {
+  border-color: var(--dfp-accent);
+  background: var(--dfp-accent-soft);
+  color: var(--dfp-text);
+}
+:root[data-dfp] .dfp-bookmark-form { margin-block: 10px; }
+:root[data-dfp] .dfp-bookmark-name {
+  min-width: 160px;
+  max-width: 100%;
+  flex: 1 1 200px;
+  margin: 0;
+  color: var(--dfp-text);
+  background: var(--dfp-surface-1);
+  border: 1px solid var(--dfp-border);
+}
+:root[data-dfp] .dfp-bookmark-name::placeholder { color: var(--dfp-text-2); opacity: 1; }
+:root[data-dfp] .dfp-bookmark-status { margin-block: 8px 0; color: var(--dfp-text); }
+:root[data-dfp] .bookmark-list-item.dfp-bookmark-hidden { display: none; }
+:root[data-dfp] .dfp-bookmark-tools { margin-top: 10px; font-size: .875rem; }
+:root[data-dfp] .dfp-bookmark-assign { flex: 1 1 180px; min-width: 0; }
+:root[data-dfp] .dfp-bookmark-assign summary { cursor: pointer; color: var(--dfp-text-2); overflow-wrap: anywhere; }
+:root[data-dfp] .dfp-bookmark-choices { display: flex; flex-direction: column; gap: 8px; padding-block: 10px; }
+:root[data-dfp] .dfp-bookmark-choices label { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+:root[data-dfp] .dfp-bookmark-choices input { margin: 0; }
+:root[data-dfp] .dfp-bookmark-extra-list { margin-block: 16px; }
+:root[data-dfp] .dfp-bookmark-extra { padding-block: 14px; border-top: 1px solid var(--dfp-border); }
+:root[data-dfp] .dfp-bookmark-extra-title { color: var(--dfp-accent); font-weight: 600; overflow-wrap: anywhere; }
+:root[data-dfp] .dfp-bookmark-tools + .dfp-post-preview,
+:root[data-dfp] .main-link > .dfp-post-preview { margin-block: 10px; }
+:root[data-dfp] .dfp-bookmark-collections :focus-visible,
+:root[data-dfp] .dfp-bookmark-tools :focus-visible { outline: 2px solid var(--dfp-accent); outline-offset: 3px; }
+
+/* Bookmark menu: keeps Delete flat, or the global .btn-danger fill gives red on red. */
+html[data-dfp] .bookmark-menu-content .dropdown-menu {
+  padding: var(--dfp-s-1);
+}
+
+html[data-dfp] .bookmark-menu-content .bookmark-menu__row[data-menu-option-id="delete"] .bookmark-menu__row-btn {
+  background: transparent;
+  color: var(--dfp-danger);
+  border-color: transparent;
+  border-radius: var(--dfp-r-xs);
+  box-shadow: none;
+}
+
+html[data-dfp] .bookmark-menu-content .bookmark-menu__row[data-menu-option-id="delete"] .bookmark-menu__row-btn:is(:hover, :focus-visible),
+html[data-dfp] .bookmark-menu-content .bookmark-menu__row[data-menu-option-id="delete"]:focus-visible .bookmark-menu__row-btn {
+  background: var(--dfp-danger-soft);
+  color: var(--dfp-danger);
+  border-color: transparent;
+}
+
+html[data-dfp] .bookmark-menu-content .bookmark-menu__row[data-menu-option-id="delete"] :is(.d-button-label, .d-icon) {
+  color: inherit;
+  fill: currentColor;
+}
+
+html[data-dfp] .bookmark-menu-content .bookmark-menu__row[data-menu-option-id="delete"]:focus-visible,
+html[data-dfp] .bookmark-menu-content .bookmark-menu__row[data-menu-option-id="delete"] .bookmark-menu__row-btn:focus-visible {
+  outline: 2px solid var(--dfp-danger);
+  outline-offset: -2px;
+  border-radius: var(--dfp-r-xs);
+}
+
+/* ── Collections inside the post bookmark menu ──────────────────────────
+ * Rendered as one more `.dropdown-menu__item`, so the menu's item styles reach it. */
+html[data-dfp] .dfp-bookmark-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--dfp-s-1);
+  margin-block-start: var(--dfp-s-1);
+  padding-block: var(--dfp-s-2);
+  border-block-start: 1px solid var(--dfp-border);
+  cursor: default;
+}
+
+html[data-dfp] .dfp-bookmark-menu__label {
+  margin: 0;
+  padding-inline: var(--dfp-s-3);
+  color: var(--dfp-text-3);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-semibold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+html[data-dfp] .dfp-bookmark-menu__choices {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The label is the row's whole hit target. */
+html[data-dfp] .dfp-bookmark-menu__choice {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  margin: 0;
+  padding: var(--dfp-s-1) var(--dfp-s-3);
+  border-radius: var(--dfp-r-sm);
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-normal);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp] .dfp-bookmark-menu__choice:hover {
+  background: var(--dfp-surface-3);
+}
+
+/* The same drawn checkbox as search.css. */
+html[data-dfp] .dfp-bookmark-menu__choice input[type="checkbox"] {
+  appearance: none;
+  flex: 0 0 auto;
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 0 var(--dfp-s-2) 0 0;
+  display: grid;
+  place-items: center;
+  background: var(--dfp-surface-2);
+  border: 1px solid var(--dfp-border-strong);
+  border-radius: var(--dfp-r-xs);
+  cursor: pointer;
+  transition:
+    background-color var(--dfp-dur-1) var(--dfp-ease),
+    border-color var(--dfp-dur-1) var(--dfp-ease),
+    box-shadow var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp] .dfp-bookmark-menu__choice input[type="checkbox"]::before {
+  content: "";
+  inline-size: 10px;
+  block-size: 10px;
+  background: #fff;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  transform: scale(0);
+  transition: transform var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp] .dfp-bookmark-menu__choice input[type="checkbox"]:hover {
+  border-color: var(--dfp-text-3);
+}
+
+html[data-dfp] .dfp-bookmark-menu__choice input[type="checkbox"]:checked {
+  background: var(--dfp-accent-strong);
+  border-color: var(--dfp-accent-strong);
+}
+
+html[data-dfp] .dfp-bookmark-menu__choice input[type="checkbox"]:checked::before {
+  transform: scale(1);
+}
+
+html[data-dfp] .dfp-bookmark-menu__choice input[type="checkbox"]:focus-visible {
+  outline: none;
+  border-color: var(--dfp-accent);
+  box-shadow: 0 0 0 3px var(--dfp-accent-soft);
+}
+
+/* Field and Add share a line; the menu-item styles would make Add full width. */
+html[data-dfp] .dfp-bookmark-menu__create {
+  display: flex;
+  align-items: center;
+  gap: var(--dfp-s-2);
+  margin: var(--dfp-s-1) 0 0;
+  padding-inline: var(--dfp-s-3);
+}
+
+html[data-dfp] .dfp-bookmark-menu__create .dfp-bookmark-name {
+  flex: 1 1 0;
+  min-width: 0;
+  /* Zero, or the input's default size widens the menu, which fits its content. */
+  inline-size: 0;
+  block-size: 32px;
+  margin: 0;
+  padding: 0 var(--dfp-s-2);
+  background: var(--dfp-surface-2);
+  border: 1px solid var(--dfp-border);
+  border-radius: var(--dfp-r-sm);
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  transition:
+    border-color var(--dfp-dur-1) var(--dfp-ease),
+    box-shadow var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp] .dfp-bookmark-menu__create .dfp-bookmark-name::placeholder {
+  color: var(--dfp-text-3);
+  opacity: 1;
+}
+
+html[data-dfp] .dfp-bookmark-menu__create .dfp-bookmark-name:focus-visible {
+  outline: none;
+  border-color: var(--dfp-accent);
+  box-shadow: 0 0 0 3px var(--dfp-accent-soft);
+}
+
+/* Outranks the menu-item mixin; the fill comes from controls.css. */
+html[data-dfp] .dfp-bookmark-menu__create .btn {
+  flex: 0 0 auto;
+  inline-size: auto;
+  block-size: 32px;
+  margin: 0;
+  padding: 0 var(--dfp-s-3);
+  justify-content: center;
+  border-radius: var(--dfp-r-sm);
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp] .dfp-bookmark-menu .dfp-bookmark-note,
+html[data-dfp] .dfp-bookmark-menu .dfp-bookmark-status {
+  margin: 0;
+  padding-inline: var(--dfp-s-3);
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+}
+
+/* Always in the DOM so its role="status" announces; hidden while empty. */
+html[data-dfp] .dfp-bookmark-menu .dfp-bookmark-status:empty {
+  display: none;
+}
+
+html[data-dfp] .dfp-bookmark-menu__manage {
+  margin-block-start: var(--dfp-s-1);
+  padding: var(--dfp-s-1) var(--dfp-s-3);
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  text-decoration: none;
+  border-radius: var(--dfp-r-sm);
+  transition: color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp] .dfp-bookmark-menu__manage:hover {
+  color: var(--dfp-accent);
+}
+
+html[data-dfp] .dfp-bookmark-menu__manage:focus-visible {
+  outline: 2px solid var(--dfp-accent);
+  outline-offset: -2px;
+}
+
+/* ── The native row on /activity/bookmarks ─────────────────────────────────
+ * An empty `.topic-statuses` keeps its end margin and pushes the title right. */
+html[data-dfp] .bookmark-status-with-link .topic-statuses:not(:has(*)) {
+  display: none;
+}
+
+/* The row menu's "..." label, centred and enlarged so it reads as a "more" mark. */
+html[data-dfp] .bookmark-actions-dropdown .select-kit-header {
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+}
+
+html[data-dfp] .bookmark-actions-dropdown .select-kit-header-wrapper {
+  flex: 1;
+  justify-content: center;
+}
+
+html[data-dfp] .bookmark-actions-dropdown .select-kit-header .name {
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-bold);
+  letter-spacing: 1.5px;
+  line-height: 1;
+  translate: 0 -0.25em;
+}

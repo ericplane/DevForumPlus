@@ -2,17 +2,8 @@ import { ModuleRegistry, type ModuleRecord } from "../../src/core/registry";
 import { EXPAND_PINNED, topicExcerpts } from "../../src/discourse/modules/topic-excerpts";
 import type { PluginApi, ValueTransformerArgs } from "../../src/discourse/types";
 
-/**
- * The excerpts module is one registration, so what there is to hold is its
- * contract with the registry: the name it registers under, the answer it
- * gives, the root attribute it stamps, and what happens when a `-dev`
- * Discourse no longer knows the name. Discourse refuses an unknown name two
- * ways — a throw under its test environment, a console.warn plus `return
- * false` on a production build — and both must read as `failed` in the popup:
- * the module does not catch the throw, and it turns the false into one.
- * Either swallowed would read "installed" over a list with no excerpts on it,
- * and this is where that regression would show.
- */
+/** The excerpts module's contract with the registry.
+ * Discourse refuses an unknown name with a throw or a false; both must read as failed. */
 
 let pass = 0;
 let fail = 0;
@@ -25,7 +16,7 @@ const eq = (got: unknown, want: unknown, label: string) =>
 
 type Transformer = (args: ValueTransformerArgs<boolean>) => boolean;
 
-/** Just enough <html> for `install` to stamp — fresh per case, so a stamp cannot leak between them. */
+/** Just enough <html> to stamp, fresh per case so stamps can't leak between them. */
 function freshRoot(): Map<string, string> {
   const attrs = new Map<string, string>();
   (globalThis as Record<string, unknown>)["document"] = {
@@ -36,13 +27,8 @@ function freshRoot(): Map<string, string> {
   return attrs;
 }
 
-/**
- * A plugin API that records registrations, or refuses them one of the two ways
- * Discourse's `_registerTransformer` does for an unknown name: `"throw"` is its
- * test-environment path, `"false"` the production one (warn, store nothing,
- * return false). A registration that goes through answers true, as the real
- * method does.
- */
+/** A plugin API that records registrations, or refuses them like `_registerTransformer`:
+ * `"throw"` is its test-environment path, `"false"` the production one. */
 function fakeApi(refuse?: "throw" | "false") {
   const registered: { name: string; fn: Transformer }[] = [];
   const api = {

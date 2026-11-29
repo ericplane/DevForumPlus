@@ -1,31 +1,5 @@
-/**
- * Style guardrails, enforced rather than documented.
- *
- * Three rules, all of which exist because they are the ways a browser-extension
- * stylesheet normally rots:
- *
- *   1. `!important` stays quarantined in overrides/hard.css and stays under a
- *      hard cap. Once specificity fights are cheap to win, every future fix
- *      becomes one, and the stylesheet stops being reasonable about.
- *
- *   2. DFP styles must never sit inside an @layer. Discourse's CSS is
- *      unlayered, and unlayered rules beat layered ones regardless of
- *      specificity — so a cascade layer here would silently disable the entire
- *      design system. This is subtle enough to be worth a machine check.
- *
- *   3. Every `.dfp-*` class must appear in the visual fixture. The harness is
- *      the only place these rules are ever LOOKED at, and it reports success
- *      whether or not it rendered anything — so a component whose markup is
- *      missing from the fixture ships unreviewed while the build stays green.
- *      Found the hard way: the pinned-OP column keyed on `.post-stream`, which
- *      the fixture did not contain at all.
- *
- *      This is a ratchet, not a wall. `tests/visual/uncovered.json` records what
- *      is already missing; the check fails only when something NEW goes
- *      uncovered. Shrinking that file is how the debt gets paid down.
- *
- * Run: npm run check:styles
- */
+// Style guardrails: quarantined !important, no @layer, theme-scoped design rules,
+// proportional figures, and fixture markup for every .dfp-* class. Run: npm run check:styles
 
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -71,11 +45,20 @@ for (const file of walk(stylesDir)) {
     );
   }
 
-  // Our own files must not declare or use cascade layers.
+  // No @layer: Discourse's CSS is unlayered, and unlayered rules always beat layered ones.
   if (/@layer\b/.test(code)) {
     errors.push(
       `${rel}: uses @layer. DFP styles must stay unlayered — Discourse's CSS is ` +
         `unlayered, and unlayered rules always beat layered ones.`,
+    );
+  }
+
+  // No tabular figures: Builder Sans's tabular digits are so wide numbers look spaced out.
+  const tabular = code.match(/font-variant-numeric\s*:[^;}]*tabular-nums|font-feature-settings\s*:[^;}]*["']tnum["']/g)?.length ?? 0;
+  if (tabular > 0) {
+    errors.push(
+      `${rel}: ${tabular} rule(s) ask for tabular figures. Builder Sans sets them 0.70em a digit, ` +
+        `which reads as a space between each one; leave figures proportional (tokens.css, beside --dfp-font).`,
     );
   }
 }
@@ -86,7 +69,157 @@ if (quarantineCount > MAX_IMPORTANT) {
   );
 }
 
+// ── Theme scoping ───────────────────────────────────────────────────────────
+// design/ rules must open with html[data-dfp][data-dfp-theme] (themes/<id>/ with its own
+// value): that attribute is how they win. A bare root rule may set custom properties only.
+
+/** Splits a selector list on its top-level commas: `:where(h1, h2)` is one selector. */
+function splitSelectors(list: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i]!;
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (c === "," && depth === 0) {
+      parts.push(list.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(list.slice(start));
+  return parts.map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+
+/** What may follow the root compound: the end, a combinator, or more of the same compound. */
+const CONTINUES = /^(?:$|[\s>+~.:[#])/;
+
+/** A valued theme attribute anywhere in a selector; the prefix test alone would miss it. */
+const NAMES_A_THEME = /\[\s*data-dfp-theme\s*[~|^$*]?=/;
+
+// Reports selectors not opening with `prefix`, non-custom properties on the bare prefix,
+// and global at-rules like @keyframes. Returns the number of rules checked.
+function checkThemeScope(rel: string, code: string, prefix: string, out: string[]): number {
+  type Frame = { kind: "group" | "rule" | "other"; bare: boolean; line: number; selector: string };
+  const stack: Frame[] = [];
+  let buf = "";
+  let bufLine = 1;
+  let line = 1;
+  let quote = "";
+  let rules = 0;
+
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i]!;
+    if (c === "\n") line++;
+    if (quote) {
+      buf += c;
+      if (c === "\\") buf += code[++i] ?? "";
+      else if (c === quote) quote = "";
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      if (!buf.trim()) bufLine = line;
+      quote = c;
+      buf += c;
+      continue;
+    }
+    if (c === "{") {
+      const prelude = buf.replace(/\s+/g, " ").trim();
+      const at = bufLine;
+      const parent = stack[stack.length - 1];
+      if (parent?.kind === "other") {
+        // Inside a block already reported (a keyframe's `from`): not a selector.
+        stack.push({ kind: "other", bare: false, line: at, selector: prelude });
+      } else if (parent?.kind === "rule") {
+        out.push(`${rel}:${at}: nested rule "${prelude}" inside "${parent.selector}"; the scoping check reads flat rules only`);
+        stack.push({ kind: "other", bare: false, line: at, selector: prelude });
+      } else if (prelude.startsWith("@")) {
+        const group = /^@(?:media|supports|container)\b/.test(prelude);
+        if (!group) out.push(`${rel}:${at}: "${prelude}" is global and cannot be scoped to the theme`);
+        stack.push({ kind: group ? "group" : "other", bare: false, line: at, selector: prelude });
+      } else {
+        rules++;
+        const selectors = splitSelectors(prelude);
+        for (const sel of selectors) {
+          if (!sel.startsWith(prefix) || !CONTINUES.test(sel.slice(prefix.length))) {
+            out.push(`${rel}:${at}: selector "${sel}" does not start with ${prefix}`);
+          } else if (prefix.endsWith("[data-dfp-theme]") && NAMES_A_THEME.test(sel)) {
+            out.push(
+              `${rel}:${at}: selector "${sel}" names a theme; design/ rules reach every theme ` +
+                `(theme-only values belong in tokens.css)`,
+            );
+          }
+        }
+        stack.push({ kind: "rule", bare: selectors.length > 0 && selectors.every((s) => s === prefix), line: at, selector: prelude });
+      }
+      buf = "";
+      continue;
+    }
+    if (c === "}") {
+      const frame = stack.pop();
+      if (frame?.kind === "rule" && frame.bare) {
+        for (const decl of buf.split(";")) {
+          const prop = decl.split(":")[0]!.trim();
+          if (prop && !prop.startsWith("--")) {
+            out.push(
+              `${rel}:${frame.line}: "${prop}" declared on the bare ${prefix}; a root rule here sets custom properties only, ` +
+                `or it paints the page itself`,
+            );
+          }
+        }
+      }
+      buf = "";
+      continue;
+    }
+    if (c === ";" && stack[stack.length - 1]?.kind !== "rule") {
+      buf = ""; // a statement at-rule (@import, @charset) between blocks
+      continue;
+    }
+    if (!buf.trim()) bufLine = line;
+    buf += c;
+  }
+  if (stack.length > 0) out.push(`${rel}: ${stack.length} unclosed block(s), from line ${stack[0]!.line}`);
+  return rules;
+}
+
+/** Comments blanked to their newlines, so a reported line is the file's. */
+const blankComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ""));
+
+const themeRules: string[] = [];
+
+const designDir = resolve(stylesDir, "design");
+if (existsSync(designDir)) {
+  let count = 0;
+  for (const file of walk(designDir)) {
+    count += checkThemeScope(relative(root, file).replace(/\\/g, "/"), blankComments(readFileSync(file, "utf8")), "html[data-dfp][data-dfp-theme]", errors);
+  }
+  themeRules.push(`${count} design rules scoped`);
+} else {
+  errors.push("src/styles/design/ is missing; the design layer and its scoping check have nowhere to run");
+}
+
+const themesDir = resolve(stylesDir, "themes");
+if (existsSync(themesDir)) {
+  for (const theme of readdirSync(themesDir).sort()) {
+    const dir = join(themesDir, theme);
+    if (!statSync(dir).isDirectory()) continue;
+    const prefix = `html[data-dfp][data-dfp-theme="${theme}"]`;
+    let count = 0;
+    for (const file of walk(dir)) {
+      count += checkThemeScope(relative(root, file).replace(/\\/g, "/"), blankComments(readFileSync(file, "utf8")), prefix, errors);
+    }
+    themeRules.push(`${count} ${theme} theme rules scoped`);
+  }
+}
+
 // ── Fixture coverage ────────────────────────────────────────────────────────
+// Every styled .dfp-* class needs fixture markup, or the harness never shows it.
+// tests/visual/uncovered.json lists known gaps; only new ones fail.
 
 const fixturePath = resolve(root, "tests/visual/fixture.html");
 const baselinePath = resolve(root, "tests/visual/uncovered.json");
@@ -108,8 +241,7 @@ for (const m of fixture.matchAll(/class="([^"]*)"/g)) {
 const uncovered = [...styled].filter((c) => !rendered.has(c)).sort();
 
 if (!existsSync(baselinePath)) {
-  // Self-bootstrapping: the first run records the debt rather than failing a
-  // build for a rule that did not exist a moment ago.
+  // The first run records existing gaps instead of failing.
   writeFileSync(baselinePath, JSON.stringify(uncovered, null, 2) + "\n", "utf8");
   console.log(
     `check:styles: wrote ${relative(root, baselinePath)} with ${uncovered.length} ` +
@@ -130,8 +262,7 @@ if (!existsSync(baselinePath)) {
     );
   }
   if (fixed.length > 0) {
-    // Not an error — but the baseline must shrink when debt is paid, or it
-    // stops meaning anything.
+    // Not an error, but the baseline should shrink as gaps are fixed.
     console.log(
       `check:styles: ${fixed.length} class(es) are now covered and can be removed from ` +
         `${relative(root, baselinePath)}: ${fixed.slice(0, 8).join(", ")}` +
@@ -146,5 +277,6 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `check:styles: ok — ${quarantineCount}/${MAX_IMPORTANT} quarantined !important, no cascade layers`,
+  `check:styles: ok — ${quarantineCount}/${MAX_IMPORTANT} quarantined !important, no cascade layers` +
+    themeRules.map((t) => `, ${t}`).join(""),
 );

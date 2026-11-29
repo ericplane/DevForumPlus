@@ -1,0 +1,56 @@
+/* Shared on-demand preview: search and bookmarks use the same surface. */
+html[data-dfp] .dfp-post-preview {
+  margin-block-start: var(--dfp-s-3);
+  padding: var(--dfp-s-4);
+  border: 1px solid var(--dfp-border-strong);
+  border-radius: var(--dfp-r-md);
+  background: var(--dfp-surface-1);
+  color: var(--dfp-text);
+  max-block-size: min(32rem, 65vh);
+  overflow: auto;
+  overflow-anchor: none;
+  font-size: var(--dfp-fs-sm);
+  line-height: var(--dfp-lh-body);
+}
+
+html[data-dfp] .dfp-post-preview__status {
+  margin: 0 0 var(--dfp-s-3);
+  color: var(--dfp-text-2);
+  font-weight: var(--dfp-fw-medium);
+}
+
+html[data-dfp] .dfp-post-preview__body {
+  overflow-wrap: anywhere;
+}
+
+html[data-dfp] .dfp-post-preview a {
+  color: var(--dfp-accent-on-tint);
+}
+
+html[data-dfp] .dfp-post-preview__body pre {
+  white-space: pre-wrap;
+  padding: var(--dfp-s-3);
+  background: var(--dfp-surface-2);
+  border-radius: var(--dfp-r-sm);
+}
+
+html[data-dfp] .dfp-post-preview__body blockquote {
+  margin-inline: 0;
+  padding-inline-start: var(--dfp-s-3);
+  border-inline-start: 3px solid var(--dfp-border-strong);
+}
+
+html[data-dfp] .dfp-post-preview__body table {
+  display: block;
+  overflow: auto;
+}
+
+html[data-dfp] .dfp-post-preview__retry {
+  margin-inline-end: var(--dfp-s-3);
+  min-block-size: 36px;
+  padding: var(--dfp-s-2) var(--dfp-s-3);
+}
+
+html[data-dfp] .dfp-post-preview [hidden] {
+  display: none;
+}

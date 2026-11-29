@@ -1,63 +1,12 @@
 import type { DfpModule } from "../../core/registry";
 import type { ModuleId } from "../../core/settings-schema";
 import type { PluginApi } from "../types";
-import { getCurrentTopic, topicIdFromPath } from "../topic-data";
+import { acceptedAnswers, getCurrentTopic, topicIdFromPath } from "../topic-data";
 import { onDomChange } from "../dom-watch";
 import { mountTopicToggle, unmountTopicToggle } from "../topic-toggles";
 
-/**
- * Quiet replies — fold runs of replies that say nothing.
- *
- * The complaint this answers, in the maintainer's words: DevForum threads are
- * padded with "thanks!", "+1", "bump", "did you fix this?", "following". On a
- * 40-reply Scripting Support thread these are most of the scrolling and none of
- * the information.
- *
- * ── Why the rule for "nothing" is this shy ──────────────────────────────────
- * The two failures are not symmetrical. A folded "thanks" that should have been
- * shown costs a click. A folded ANSWER costs the reader the answer, and costs
- * the feature its credibility — the first time someone finds a fix hidden
- * behind "3 quiet replies" they switch it off and never switch it back on. So
- * every ambiguous case has to resolve to "show it", and the target is not "low
- * signal", it is "obviously nothing".
- *
- * That is why the text test is `saysNothing` and not a score: every clause of
- * the reply must match the curated list below. "use RunService instead" is
- * three words and is the whole answer; "still broken on mobile" is four and is
- * a bug report. A word count alone folds both of them. The clause rule folds
- * neither, because neither is on the list.
- *
- * ── Why nothing is moved ────────────────────────────────────────────────────
- * Ember owns the post stream: it re-renders on scroll, reply and like, and
- * lazy-loads posts that are not in the DOM yet. So the fold is a class on the
- * row plus CSS, exactly as thread-view's depth and op-pin's column are, and one
- * inserted line per run.
- *
- * That line lives INSIDE the row of the run's first post, as a sibling of the
- * `<article>` the fold hides. The placement is the whole trick:
- *
- *   - it has exactly one legal home, so a pass either finds it there or creates
- *     it — duplication needs Ember to have cloned the row, which `ensureLine`
- *     sweeps up rather than assumes away;
- *   - if Ember re-renders or recycles that post the line goes with it, instead
- *     of being left behind pointing at a run that no longer exists.
- *
- * Inserting it as a sibling of the row — a direct child of `.post-stream` — was
- * rejected. That list is the one Ember diffs, and a foreign node in it is a
- * node Ember is entitled to move or drop.
- *
- * `<article>` is what CSS hides, never the row. The row stays in flow carrying
- * the line, so the stream keeps a real box at the position the post really has,
- * and every run's boundaries stay derivable from the DOM alone.
- *
- * ── What folding costs, and who pays it ─────────────────────────────────────
- * Hidden text does not match find-in-page. That is the strongest argument for
- * the conservative rule above, and for the count on every line: the reader is
- * told exactly how much is behind it, and one click is the whole price of
- * getting it back. Expansion is per-run for the same reason — expanding to find
- * one thing should not undo the fold for the rest of the thread.
- * ───────────────────────────────────────────────────────────────────────────
- */
+// Folds runs of replies that say nothing ("thanks", "+1", "bump") behind one line.
+// When in doubt it shows the reply: a folded answer costs far more than a visible thanks.
 
 const ROOT_FLAG = "data-dfp-quiet";
 const STORAGE_KEY = "dfp:quiet-replies";
@@ -71,18 +20,7 @@ const LINE_COUNT = "dfp-quiet-fold__count";
 const LINE_HINT = "dfp-quiet-fold__hint";
 const TOGGLE = "dfp-quiet-toggle";
 
-/**
- * Markup that means there is something here to read.
- *
- * Any one of these and the reply is never folded, however short it is — a bare
- * link can be the whole answer, and a one-word `<code>` span is usually the API
- * someone was missing.
- *
- * Two exclusions, both deliberate. `a.mention` is an addressee rather than a
- * link, so "@someone thanks" is still thanks; `img.emoji` is punctuation, so a
- * thumbs-up is not an image. Without them the two commonest shapes of filler on
- * this forum would both be exempt and the feature would fold almost nothing.
- */
+/** Markup that means something to read; mentions and emoji are still filler. */
 const CONTENT = [
   "pre",
   "code",
@@ -108,48 +46,24 @@ const CONTENT = [
   ".poll",
 ].join(",");
 
-/**
- * Solved markers, checked before anything is folded.
- *
- * Deliberately loose — `discourse-solved` has moved this class between the row,
- * the article and a badge inside the post across versions, and a selector that
- * over-matches only ever costs a fold that did not happen. Under-matching costs
- * the accepted answer.
- */
+/** Loose on purpose: discourse-solved has moved this class across versions. */
 const SOLVED = ".accepted-answer, .solved, .accepted-text, [data-solved]";
 
-/**
- * Backstop on length. The clause rule below is what actually decides; this only
- * guarantees that no long post can be folded by an unlucky pile-up of matches.
- */
+/** Length backstops; the clause rule is what decides. */
 const MAX_WORDS = 14;
 const MAX_CLAUSES = 4;
 
-/**
- * Likes above which a reply is left alone whatever it says.
- *
- * Not a quality measure — a signal that people did something deliberate to this
- * post. We do not know what they saw in it, and folding something a dozen
- * people reacted to is the loud kind of wrong.
- */
+/** A reply with this many likes stays visible whatever it says. */
 const LOUD_LIKES = 5;
 
-/**
- * The curated list. Every clause of a reply must match one of these.
- *
- * Anchored whole-clause patterns, not substrings: "thanks" folds, "thanks, but
- * that breaks when the humanoid is nil" does not, because its second clause is
- * not on the list. Additions belong here only if they are nothing in every
- * context — "yes", "no" and "ok" were drafted in and taken out again, because a
- * bare "no" is the answer to the question above it.
- */
+/** Whole-clause filler; only add what is empty in any context (a bare "no" can answer). */
 const FILLER: RegExp[] = [
   // Gratitude, and the reply to gratitude.
   /^(thanks?|thank you|thank u|thx|tysm|tyvm|much appreciated|appreciate it)( so much| a lot| a ton| very much| again| man| bro| dude| mate| for (the )?(help|this|that|info|reply|answer|response|tip|tips))*$/,
   /^(no problem|np|no worries|you'?re welcome|anytime|happy to help|glad (i could help|it helped|to help))$/,
-  // "that fixed it" — the confirmation, which repeats the post above it.
+  // "That fixed it" confirmations.
   /^(this|that|it|your (fix|answer|solution|code|snippet))? ?(worked|works|helped|helps|fixed it|did it|did the trick|was it)( perfectly| great| like a charm| a lot| a ton| for me| now| thanks)*$/,
-  // Me-too: adds a name to a problem and nothing else.
+  // Me-too.
   /^(\+1|same|same here|same (issue|problem|thing)|me too|i have (the same|this) (issue|problem|error)|following|subscribed|watching( this)?( thread)?)$/,
   // Bumps and pings.
   /^(bump+(ing)?|any (updates?|news|progress|luck)( on this)?( yet)?|(did|have) you (ever )?(fix(ed)? (this|it)|solve(d)? (this|it)|figure(d)? (it|this) out)|still (waiting|need(ing)? help)|please help|help me please|anyone)$/,
@@ -159,44 +73,23 @@ const FILLER: RegExp[] = [
 
 let enabled = false;
 
-/** Post numbers the reader has expanded. Cleared when the topic changes. */
+/** Post numbers the reader has expanded. */
 const expanded = new Set<number>();
 
-/**
- * Cached "is this nothing" per post number, because the observer below runs a
- * pass per frame while Discourse mutates the DOM and re-reading every body in
- * the thread that often is the difference between free and not.
- *
- * An edit therefore keeps its old verdict until reload. That is the right trade
- * in one direction only, and it is the safe one: a reply edited from "thanks"
- * into an answer would stay folded, which is why anything with content markup
- * is never cached as foldable in the first place — see `nothingSaid`.
- */
-const verdicts = new Map<number, boolean>();
+/** Bodies judged visible. Folds aren't cached, so an edited answer never stays hidden. */
+let verdicts = new WeakSet<HTMLElement>();
 
 let currentTopic: number | null = null;
-/** From `accepted_answer.post_number`, which covers the whole topic. */
-let solvedPost: number | null = null;
+/** The payload's accepted answers by post number, which cover the whole topic. */
+let solvedPosts: ReadonlySet<number> = new Set();
 
-/**
- * The post a deep link points at, from `/t/slug/12345/678`.
- *
- * Folding the post someone followed a link to is the one failure that needs no
- * bad luck at all — it happens every time the link points at a "thanks", and
- * the reader lands on a fold line with no idea they arrived.
- */
+/** The post a deep link points at, from `/t/slug/12345/678`; it never folds. */
 function linkedPost(): number | null {
   const m = /^\/t\/(?:[^/]+\/)?\d+\/(\d+)/.exec(location.pathname);
   return m ? Number(m[1]) : null;
 }
 
-/**
- * Post text with mentions dropped.
- *
- * Built by walking text nodes rather than cloning: `textContent` on a clone
- * would cost a subtree copy per post, and this runs over every post in the
- * thread.
- */
+/** Post text with mentions dropped; walks text nodes to avoid cloning every post. */
 function plainText(cooked: HTMLElement): string {
   let out = "";
   const walk = (node: Node): void => {
@@ -213,14 +106,7 @@ function plainText(cooked: HTMLElement): string {
   return out;
 }
 
-/**
- * Reduce a clause to the letters and digits it is made of.
- *
- * Everything outside `[a-z0-9+']` goes, which also means a reply written in
- * Cyrillic or CJK normalises to nothing and is never folded. That is correct
- * rather than merely convenient: this list is English filler, and a rule that
- * cannot read a post has no business hiding it.
- */
+/** Keeps `[a-z0-9+']`, so non-Latin replies normalise to nothing and never fold. */
 function normalize(clause: string): string {
   return clause
     .replace(/[^a-z0-9+' ]+/g, " ")
@@ -228,17 +114,7 @@ function normalize(clause: string): string {
     .trim();
 }
 
-/**
- * Does this text consist of nothing but filler?
- *
- * Split before punctuation is stripped, so sentence boundaries survive: "thanks
- * it worked" and "thanks. it worked" are the same two clauses, and "thanks but
- * it still errors" is two clauses of which one is real.
- *
- * Exported as the seam a unit test would use — the DOM half of this module is
- * not testable without a whole post stream, and this is the half where a wrong
- * answer is expensive.
- */
+/** True when every clause is listed filler; splits before punctuation is stripped. */
 export function saysNothing(raw: string): boolean {
   const lower = raw.toLowerCase();
   const words = normalize(lower).split(" ").filter(Boolean);
@@ -254,28 +130,32 @@ export function saysNothing(raw: string): boolean {
 }
 
 /** The cached content verdict, or a fresh one if this post has a body yet. */
-function nothingSaid(article: HTMLElement, postNumber: number): boolean {
-  const cached = verdicts.get(postNumber);
-  if (cached !== undefined) return cached;
-
+function nothingSaid(article: HTMLElement): boolean {
   const cooked = article.querySelector<HTMLElement>(".cooked");
-  /* No body yet, so no verdict yet — and crucially no cache entry. Marking here
-   * is the mistake code-chrome made by claiming a `<pre>` before Discourse had
-   * wrapped it: the false answer latches and every later pass skips the post
-   * that would have corrected it. An unrendered post reads as empty, and empty
-   * would fold. */
+  // No body yet, so no verdict and nothing cached.
   if (!cooked) return false;
+  if (verdicts.has(cooked)) return false;
 
   if (cooked.querySelector(CONTENT)) {
-    verdicts.set(postNumber, false);
+    verdicts.add(cooked);
     return false;
   }
   const verdict = saysNothing(plainText(cooked));
-  verdicts.set(postNumber, verdict);
+  if (!verdict) verdicts.add(cooked);
+  else verdicts.delete(cooked);
   return verdict;
 }
 
-/** "1.2k" is not a number this needs to parse — it is only ever "a lot". */
+/** A markup-only edit can change meaning without changing textContent. */
+function invalidateVerdicts(records: MutationRecord[]): void {
+  for (const record of records) {
+    const target = record.target instanceof Element ? record.target : record.target.parentElement;
+    const cooked = target?.closest<HTMLElement>(".cooked");
+    if (cooked) verdicts.delete(cooked);
+  }
+}
+
+/** Like count; abbreviated counts like "1.2k" read as infinite. */
 function likeCount(article: HTMLElement): number {
   const raw = article.querySelector(".like-count")?.textContent?.trim() ?? "";
   if (!raw) return 0;
@@ -284,37 +164,23 @@ function likeCount(article: HTMLElement): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/**
- * Reasons to leave a reply alone that have nothing to do with what it says.
- *
- * Checked after the content verdict, not before: only a handful of posts in a
- * thread get this far, so the DOM queries here are paid for the few rather than
- * for all of them on every frame.
- *
- * The reply-count check is the subtle one. Discourse renders `.show-replies`
- * only when someone replied to this post, and a post worth replying to is a
- * post that said something — even when what it said was short enough to look
- * like filler from here.
- */
+/** Reasons to leave a reply alone that have nothing to do with what it says. */
 function isProtected(row: HTMLElement, article: HTMLElement, postNumber: number): boolean {
-  // The question itself, and the answer, whichever way we learn about it.
+  // The question and the accepted answer.
   if (postNumber <= 1) return true;
-  if (postNumber === solvedPost) return true;
+  if (solvedPosts.has(postNumber)) return true;
   if (row.classList.contains("accepted-answer")) return true;
   if (article.classList.contains("accepted-answer")) return true;
   if (article.querySelector(SOLVED)) return true;
 
-  /* The topic author. "Thanks" from the OP and "found it, it was the humanoid"
-   * from the OP are the same shape from out here, and the second is the most
-   * valuable post in a support thread — it is the reason anyone arriving from
-   * Google reads it at all. We cannot tell them apart, so we do not try. */
+  // The OP's "thanks" and "found it" look alike from here, so the OP never folds.
   if (row.classList.contains("topic-owner")) return true;
 
   if (postNumber === linkedPost()) return true;
-  // Discourse marks the post it just scrolled you to; folding that one under
-  // the reader is the same failure as folding a deep link's target.
+  // The post Discourse just scrolled to.
   if (article.classList.contains("highlighted")) return true;
 
+  // Discourse shows this only when someone replied, so the post likely said something.
   if (article.querySelector(".show-replies")) return true;
   if (likeCount(article) >= LOUD_LIKES) return true;
   return false;
@@ -334,26 +200,16 @@ function foldableNumber(node: Element): number | null {
   const article = node.querySelector<HTMLElement>(":scope > article[id^='post_']");
   if (!article) return null;
   const m = /^post_(\d+)$/.exec(article.id);
-  /* No post number means no run identity — expansion is keyed on post numbers,
-   * so a row we cannot name is a row we could not reliably re-expand. Skipping
-   * it costs one unfolded "thanks". */
+  // Expansion is keyed on post numbers, so an unnumbered row can't fold.
   if (!m) return null;
   const postNumber = Number(m[1]);
 
-  if (!nothingSaid(article, postNumber)) return null;
+  if (!nothingSaid(article)) return null;
   if (isProtected(node, article, postNumber)) return null;
   return postNumber;
 }
 
-/**
- * Runs of consecutive foldable posts, in stream order.
- *
- * Recomputed from the DOM on every pass rather than remembered, so it cannot
- * disagree with what is on screen. `.post-stream` also contains
- * `article.small-action` rows (a topic being closed, a post moved) and gap
- * markers; anything that is not a foldable post ends the run, which keeps every
- * run contiguous — that is what makes one line able to stand for it honestly.
- */
+/** Runs of consecutive foldable posts, from the DOM each pass; any other row ends a run. */
 function buildRuns(): Run[] {
   const stream = document.querySelector(".post-stream");
   if (!stream) return [];
@@ -377,14 +233,7 @@ function buildRuns(): Run[] {
   return runs;
 }
 
-/**
- * Write only on a change.
- *
- * The observer below watches `childList`, and assigning an identical string
- * still tears down and rebuilds the text node — so an unconditional write is a
- * mutation on every pass, and every mutation schedules the next pass. That is
- * not a slow loop, it is a permanent one.
- */
+/** Writes only on change: even an identical write mutates and retriggers the observer. */
 function setText(el: Element | null, text: string): void {
   if (el && el.textContent !== text) el.textContent = text;
 }
@@ -410,15 +259,13 @@ function dropLine(row: HTMLElement): void {
 
 function ensureLine(run: Run, open: boolean): void {
   const found = run.lead.querySelectorAll<HTMLElement>(`:scope > .${LINE}`);
-  // Within a pass this cannot produce a second line — one is only built when
-  // none was found. It can only happen if Ember re-rendered the row from a
-  // template that already had ours in it, which is not something this module
-  // can rule out from the outside, so extras are dropped rather than trusted.
+  // Ember can re-render a row with our line already in it, so drop extras.
   for (let i = 1; i < found.length; i++) found[i]!.remove();
 
   let line = found[0] ?? null;
   if (!line) {
     line = buildLine();
+    // Inside the lead row, since Ember diffs `.post-stream` and may drop foreign nodes.
     run.lead.insertBefore(line, run.lead.firstChild);
   }
 
@@ -428,15 +275,7 @@ function ensureLine(run: Run, open: boolean): void {
   line.setAttribute("aria-expanded", String(open));
 }
 
-/**
- * Expansion is keyed on every post number in the run, not on the run's first
- * post.
- *
- * Runs grow: scrolling up loads older posts, and a foldable one landing above
- * the current lead makes a new lead. Keyed on the lead alone, that silently
- * re-collapses a run the reader had opened. Keyed on all of them, a run is open
- * if any of its members was opened, so it survives its own boundaries moving.
- */
+/** Keyed on every post in the run, so expansion survives a new lead loading above. */
 function toggleRun(line: HTMLElement): void {
   const row = line.parentElement;
   if (!row) return;
@@ -449,9 +288,7 @@ function toggleRun(line: HTMLElement): void {
     else expanded.add(n);
   }
   pass();
-  // Collapsing takes everything below the line off the page. Without this the
-  // reader is left wherever that content used to be, which reads as the page
-  // having jumped. Same treatment as code-chrome's collapse.
+  // Keep the line in view after collapsing, or the page seems to jump.
   if (open) line.scrollIntoView({ block: "nearest" });
 }
 
@@ -464,9 +301,7 @@ function applyRuns(runs: Run[]): void {
       row.classList.add(FOLDED);
       row.classList.toggle(OPEN, open);
       live.add(row);
-      // A row that used to lead a run and no longer does. Its line would
-      // otherwise sit in the middle of the run, counting posts it is not in
-      // front of.
+      // A former lead keeps no line.
       if (row !== run.lead) dropLine(row);
     }
     ensureLine(run, open);
@@ -484,39 +319,15 @@ function clearRows(keep?: Set<HTMLElement>): void {
   }
 }
 
-/**
- * Mount, label and unmount the toggle.
- *
- * The count is the whole reason this says more than "Quiet replies": a control
- * that folds nothing visible is indistinguishable from a broken one, and the
- * number is also the only place the reader is told how much the feature is
- * doing to a thread they have not scrolled yet.
- *
- * Zero candidates means the control is removed rather than shown inert. The
- * number counts what is loaded, so it climbs as Discourse pages more posts in —
- * that is the honest reading of it, not a bug.
- *
- * Where it mounts is topic-toggles.ts's decision, shared with thread-view and
- * op-pin: the timeline rail while there is one, a DFP cluster beside the
- * progress pill when the rail has collapsed, the footer last. This is the
- * control that matters most for that order — a fold control belongs on a long
- * thread by definition, and the footer does not exist until the end of one
- * (verified live at reply #122 of 9,163, written up there).
- */
+/** The count covers loaded posts only, so it climbs as Discourse pages more in. */
 function syncToggle(candidates: number): void {
   if (candidates === 0) {
     unmountTopicToggle(TOGGLE);
     return;
   }
 
-  /* "Quiet", not "Quiet replies". The timeline rail is sized by its widest
-   * child, so the label is load-bearing on layout: measured, "Quiet replies (3)"
-   * pushed the rail from 90px to 105px and took that width out of the reply
-   * column, while "Quiet (3)" leaves it at 90. The title attribute below carries
-   * the full sentence. The helper writes the label only when it builds the
-   * button; every later count goes through `setText`, so a pass that changes
-   * nothing writes nothing. */
-  const label = `Quiet (${candidates})`;
+  // mountTopicToggle reuses an existing button, so its count is updated here.
+  const label = `Quiet replies (${candidates})`;
   const btn = mountTopicToggle(TOGGLE, label, () => setEnabled(!enabled));
   if (!btn) return;
 
@@ -528,11 +339,7 @@ function syncToggle(candidates: number): void {
 }
 
 function pass(): void {
-  /* Runs are built whether or not folding is on, because the count is what
-   * decides the toggle exists at all. Building them only while enabled would
-   * take the switch away along with the folds: candidates would read 0, the
-   * control would unmount itself, and turning the feature back on would mean
-   * clearing localStorage. */
+  // Built even when off: the count decides whether the toggle exists at all.
   const runs = buildRuns();
   const candidates = runs.reduce((n, r) => n + r.rows.length, 0);
 
@@ -548,49 +355,33 @@ function setEnabled(on: boolean): void {
   try {
     localStorage.setItem(STORAGE_KEY, on ? "1" : "0");
   } catch {
-    // Private mode or a partitioned store — the toggle still works for this
-    // page, it just will not be remembered.
+    // Storage blocked: the toggle still works, it just isn't remembered.
   }
   pass();
 }
 
-/**
- * Re-key everything for whatever topic is open now.
- *
- * Post numbers are per-topic — every topic has a #2 — so a verdict or an
- * expansion carried across a navigation is not stale, it is about a different
- * post. Cleared BEFORE the await for the same reason thread-view clears its
- * parent map there: the observer keeps running passes while the payload is in
- * flight.
- */
+/** Re-keys per-topic state, clearing it before the await because passes keep running. */
 async function refreshTopic(): Promise<void> {
   const id = topicIdFromPath(location.pathname);
   if (id === null) {
     currentTopic = null;
-    solvedPost = null;
-    verdicts.clear();
+    solvedPosts = new Set();
+    verdicts = new WeakSet();
     expanded.clear();
     return;
   }
   if (currentTopic === id) return;
 
   currentTopic = id;
-  solvedPost = null;
-  verdicts.clear();
+  solvedPosts = new Set();
+  verdicts = new WeakSet();
   expanded.clear();
 
   const topic = await getCurrentTopic();
-  // A newer navigation already claimed `currentTopic`; this answer is for a
-  // topic nobody is looking at.
   if (currentTopic !== id) return;
 
-  /* `accepted_answer` is a top-level field on the payload, so unlike
-   * `post_stream.posts` it is not limited to the loaded window — the answer to
-   * a 400-reply topic is still named when only twenty posts are here. The DOM
-   * class check in `isProtected` covers the gap until this lands; nothing is
-   * cached from it, so the correction is free. */
-  solvedPost = topic?.accepted_answer?.post_number ?? null;
-  if (solvedPost !== null) pass();
+  solvedPosts = new Set(acceptedAnswers(topic).map((answer) => answer.post_number));
+  if (solvedPosts.size > 0) pass();
 }
 
 export function quietReplies(api: PluginApi): DfpModule {
@@ -611,17 +402,11 @@ export function quietReplies(api: PluginApi): DfpModule {
         pass();
       });
 
-      /* Posts arrive as you scroll and Ember re-renders the stream on reply and
-       * like, so both "what is foldable" and "is the timeline here" change
-       * without a route change. Coalesced to one pass per frame: Discourse
-       * mutates the DOM constantly, and a pass per mutation record would spend
-       * a frame's budget re-deriving the same runs.
-       *
-       * `childList` only. This pass writes classes and attributes, so observing
-       * attributes would make the observer trigger itself; the one childList
-       * write it does make — the fold line — is guarded by `setText` and by
-       * `ensureLine` finding the element it already inserted. */
-      onDomChange(() => pass());
+      // Posts load and re-render without a route change.
+      onDomChange((records) => {
+        invalidateVerdicts(records);
+        pass();
+      });
 
       void refreshTopic();
       pass();

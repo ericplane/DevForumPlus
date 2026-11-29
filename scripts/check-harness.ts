@@ -1,124 +1,6 @@
-/**
- * Renders the visual harness in a headless Chromium and grades what it painted.
- *
- * Until this existed CI had never looked at a pixel of the product.
- * check-styles.ts proves every styled class has fixture markup and
- * build-tokens.ts proves the palette's 1122 token pairs contrast — and the
- * composer's "Saving" bar still shipped black on black, because the bar's text
- * took `color` from #reply-control, which resolved to the page background, and
- * no token pair describes "an unstyled element inherits the page background".
- * That failure is only visible in the rendered page, so this is the check that
- * reads the rendered page:
- *
- *   1. Every visible run of text under the fixture — text nodes, ::before and
- *      ::after content, input values and placeholders — is graded for WCAG
- *      contrast against what is actually painted behind it: its own colour
- *      composited up the ancestor chain through each background colour,
- *      gradient stop and opacity until the paint is opaque. Under 3:1 fails
- *      (the floor for anything, large text included — WCAG 1.4.3 and 1.4.11).
- *      Under 4.5:1 on body-sized text is held by a ratchet, the shape
- *      check-styles.ts uses for fixture coverage:
- *      tests/visual/contrast-warnings.json lists the runs that sit between
- *      the two today (the Solved badge at 3.67:1, #696c71 on the tinted post
- *      surfaces at 4.32:1, the op-pin toggle at 4.38:1 — the file itself is
- *      the count), a run not listed fails, and a listed run that stops firing
- *      is reported so the file shrinks as those get fixed.
- *      Without the ratchet a composite-surface regression from 7:1 to 3.5:1
- *      printed one `warn` line in a CI log nobody reads. Text painted over a
- *      bitmap is counted but not graded: there is no one colour to grade it
- *      against. Disabled controls are exempt, as 1.4.3 exempts them.
- *
- *      And the grading has to have happened. A copy of the harness with
- *      `.page { display: none }` reported `0 runs 0 <3:1 0 <4.5:1` for all 42
- *      combinations and ended `check:harness: ok` — the fixture check's own
- *      failure, "reports success whether or not it rendered anything",
- *      reproduced one rung up. So every fixture block (`section.harness-block`,
- *      five today) must grade at least one run on every render; a floor, not a
- *      count, because the flags renders legitimately fold posts and drop
- *      4–23 runs. A rule that hides a block, or the whole fixture, now fails
- *      the build instead of cleaning it.
- *
- *   2. The document must not scroll horizontally at either width. A chip that
- *      wraps or a table that grows past the viewport is a layout regression the
- *      fixture check cannot express.
- *
- *   3. The corner radii follow the radius tokens. The four `--dfp-r-*` lengths
- *      are read off <html> for whichever radius the toolbar has selected, and
- *      two things are asserted against them: a fixed list of pills and cards
- *      (RADIUS_ANCHORS) resolves every named corner to its token's value — the
- *      "pill that lost its radius" the fixture check cannot see — on the
- *      matches that are actually rendered (getComputedStyle reports a radius
- *      on a display: none element too, which is how the hidden-fixture copy
- *      above passed every anchor; an anchor none of whose matches has a box
- *      fails like one that matches nothing) — and, on the `sharp` and `round`
- *      renders, every box under the fixture whose corner
- *      was a token value at `soft` has moved to the same token's new value.
- *      The second catches a hard-coded 8px that happens to match soft's `sm`
- *      without a list; corners that were not a token value at soft (0, 50%,
- *      the 999px pills, `calc(var(--dfp-r-sm) - 1px)` on a <summary>) are not
- *      the token's to move and are left alone.
- *
- *   4. A full-page PNG per combination lands in .output/harness-shots/, which
- *      ci.yml uploads — the evidence behind a failure and the review material
- *      for a pass, across the combinations nobody opens by hand.
- *
- * Every theme x density the toolbar offers is rendered at 1280 px and 720 px —
- * real window widths, so the width media queries that the toolbar's column
- * buttons cannot fire (build-harness.ts, VIEWPORTS) do apply here — plus `off`
- * under an OS dark scheme (tokens.generated.css swaps its palette on
- * prefers-color-scheme, a second look the toolbar cannot select), the three
- * module flags together at the harness default — the only way rules gated on
- * data-dfp-threaded / -op-pin / -quiet get rendered at all — and each radius
- * other than the default at the harness default, so `sharp` and `round` are
- * rendered by something: until they were, the screenshots only ever showed
- * `soft`. The combinations are read off the toolbar rather than listed here so
- * a theme added to build-harness.ts is audited without anyone remembering
- * this file.
- *
- * Shapes considered and turned down:
- *
- *   - Pixel baselines. 45 combinations x 2 widths of committed PNGs, and
- *     BuilderSans is absent in CI, so every baseline would have to be born on
- *     the runner — a maintenance cost with no owner yet. The audit here is
- *     deterministic across machines because it reads computed styles, not
- *     pixels; baselines can come later, on top of the screenshots it writes.
- *   - A structural smoke over every `.dfp-*` element (non-zero box, resolved
- *     colour). Many are legitimately empty or invisible at rest — the code-block
- *     buttons are opacity: 0 until hover — and a "resolved colour" cannot tell
- *     rgb(12,14,20) on rgb(20,23,28) from a fine one. Contrast can.
- *   - Full `playwright` with a downloaded browser. playwright-core drives the
- *     Chrome the ubuntu runner already ships (channel "chrome"); the fallback
- *     to "msedge" is for the development machine, which turned out to have
- *     Edge and Brave and no Chrome. DFP_BROWSER=<path> overrides both.
- *   - Grading text against whatever is painted behind it, siblings included.
- *     `composite` walks the ancestor chain only, so text over a sibling's
- *     paint — a badge over an avatar, the timeline handle over the scroller
- *     track, any absolutely positioned overlay — is graded against its
- *     ancestors' backgrounds, not the box it is actually on top of. Bitmaps
- *     underneath are counted as indeterminate; sibling overlap is neither
- *     counted nor graded. elementsFromPoint at the run's centre would see
- *     the real stack and is the shape to reach for when an overlay regresses.
- *
- * Two things about running it that the code does not make obvious:
- *
- *   - tsx compiles with esbuild's keepNames, which wraps every nested function
- *     in `__name(fn, "fn")`. Playwright ships a function to the page as source,
- *     so the audit's helpers arrived referencing a `__name` the page does not
- *     have: `ReferenceError: __name is not defined` on the first evaluate. The
- *     one-line init script defines it as identity; nothing else in the page is
- *     touched. The colour maths is installed the same way, from
- *     harness-color.ts, so that a unit test can reach it.
- *   - A theme switch starts `transition: color` across most of the page
- *     (120–320 ms per tokens.css), getComputedStyle reports the colour
- *     mid-flight, and perf.css's `content-visibility: auto` keeps posts below
- *     the fold on the old theme entirely until they render. `settle` below
- *     records what was measured and why the viewport briefly grows to the
- *     document's height; stamping data-dfp-motion="off" was not taken because
- *     it would also stop the skeleton shimmer and change what the screenshots
- *     show, and would not have touched the skipped posts anyway.
- *
- * Run: npm run harness && npm run check:harness
- */
+// Renders the visual harness in headless Chromium for every toolbar combination and checks
+// contrast, horizontal overflow and corner radii. Screenshots go to .output/harness-shots/.
+// Run: npm run harness && npm run check:harness
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
@@ -128,112 +10,78 @@ import { colorTools, type ColorTools, type Rgba } from "./harness-color";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
-/* DFP_HARNESS=<path> audits a harness that is not this checkout's build — the
- * harness.html a CI run uploaded, or a copy with a candidate fix pasted in,
- * which is how the harness-side fixes reported by this script get verified
- * without touching build-harness.ts. */
+// DFP_HARNESS=<path> audits another harness.html, such as one a CI run uploaded.
 const harnessPath = resolve(root, process.env["DFP_HARNESS"] || ".output/harness.html");
 const shotsDir = resolve(root, ".output/harness-shots");
-/* The runs accepted between 3:1 and 4.5:1, one `path|fg|bg` key each. Written
- * on the first local run if absent, the way check-styles.ts bootstraps
- * uncovered.json (on CI an absent file is a failure, not a bootstrap: a
- * baseline born on the runner accepts everything); after that a key not listed
- * fails and a listed key that no longer fires is reported. The path in a key
- * is up to four levels of fixture markup, so a fixture edit that moves a run
- * makes a NEW key: delete the file and re-run to regenerate it, then review
- * the keys before committing. */
+// Accepted runs between 3:1 and 4.5:1 as `path|fg|bg` keys, written on the first local run.
+// A fixture edit changes keys: delete the file, re-run, and review it before committing.
 const ratchetPath = resolve(root, "tests/visual/contrast-warnings.json");
 
-/* WCAG 1.4.3: 4.5:1 for body text, 3:1 for large text; 1.4.11: 3:1 for
- * anything that has to be seen. 3:1 is therefore the floor a build fails on,
- * and 4.5:1 is what body text should reach — reported, not enforced, because
- * the palette today has runs that sit between the two (the run output lists
- * them) and a wall there would be a wall nobody could pass. */
+// WCAG floors: under 3:1 fails; body text under 4.5:1 fails unless the ratchet lists it.
 const FAIL_BELOW = 3;
 const WARN_BELOW = 4.5;
 
-/* Desktop and the narrowest width the layout is expected to hold at. 720 is
- * where the topic list and the composer bar start to compete for the row. */
+// Desktop, and the narrowest width the layout must hold.
 const WIDTHS = [1280, 720] as const;
 const VIEWPORT_HEIGHT = 900;
 
-/* Branded channels playwright-core can launch without downloading anything,
- * in the order tried. GitHub's ubuntu image ships Chrome; Windows ships Edge. */
+// Installed browsers to try, no download needed: CI has Chrome, Windows has Edge.
 const CHANNELS = ["chrome", "msedge"] as const;
 
-/* Transitions are 120–320 ms; a switch that has not settled in this long is a
- * transition that never ends, which is a bug worth the failure. */
+// Transitions run 120–320 ms, so one still running after this never ends.
 const SETTLE_TIMEOUT_MS = 5000;
 
-/* How tall the viewport may grow while a switch settles (see `settle`). The
- * harness measured 4999 px at 1280 and 5175 px at 720 today, about a third of
- * this; anything past the cap would stay skipped and could grade stale, so the
- * cap is generous rather than tight. */
+// How tall the viewport may grow while a switch settles (see `settle`); kept generous.
 const MAX_SETTLE_HEIGHT = 16000;
 
-/* The tokens tokens.css declares per radius variant, in the order they are
- * reported; `full` is the 999px pill radius, the same in every variant. */
+// Radius tokens from tokens.css; `full` is the 999px pill radius in every variant.
 const RADIUS_TOKENS = ["xs", "sm", "md", "lg", "full"] as const;
 type RadiusToken = (typeof RADIUS_TOKENS)[number];
 type Corner = "top-left" | "top-right" | "bottom-right" | "bottom-left";
 
+/** A radius token, or a custom property on <html> such as --dfp-r-code. */
+type RadiusExpectation = RadiusToken | `--${string}`;
+
 interface RadiusAnchor {
-  /** Matched under the fixture; matching nothing is a failure, so a renamed fixture block is noticed. */
+  /** Matched under the fixture; matching nothing fails, so a renamed block is noticed. */
   selector: string;
-  token: RadiusToken;
+  token: RadiusExpectation;
   /** All four corners unless the rule rounds only some, as a row's end cells do. */
   corners?: Corner[];
 }
 
-/* What must be rounded, and with which token — the pills and cards a person
- * would notice going square. Each is a rule in src/styles that resolves to
- * the token on fixture markup with nothing more specific overriding it, so a
- * miss is the rule (or the fixture) and not the cascade. The full-radius
- * pills are here for the regression the spec names: a 999px pill that lost
- * its radius is a square with the same colours, invisible to every other
- * check. The differential sweep in `geometry` covers everything else. */
+// Pills and cards a person would notice going square, and the token each must use.
+// The sweep in `geometry` covers every other box.
 const RADIUS_ANCHORS: RadiusAnchor[] = [
   { selector: ".topic-list-item > td:first-child", token: "md", corners: ["top-left", "bottom-left"] },
   { selector: ".topic-list-item > td:last-child", token: "md", corners: ["top-right", "bottom-right"] },
   { selector: ".topic-post > article.boxed", token: "md" },
-  // A pre under a deprecation note squares its top corners to join the note
-  // (code.css, `.dfp-code-note + pre`); the fixture has one of each.
-  { selector: ".cooked pre:not(.dfp-code-note + pre)", token: "md" },
-  { selector: ".cooked code:not(pre code)", token: "xs" },
+  // A pre under a deprecation note squares its top corners to join it, so it is left out.
+  { selector: ".cooked pre:not(.dfp-code-note + pre)", token: "--dfp-r-code" },
+  { selector: ".cooked code:not(pre code)", token: "--dfp-r-code" },
   { selector: ".cooked blockquote", token: "sm", corners: ["top-right", "bottom-right"] },
-  { selector: ".dfp-topic-preview", token: "md" },
-  { selector: ".dfp-topic-card__badge", token: "sm" },
+  { selector: ".dfp-topic-preview", token: "sm" },
+  { selector: ".dfp-topic-card__badge", token: "full" },
   { selector: ".dfp-asset-preview", token: "md" },
-  { selector: ".topic-timeline .btn", token: "sm" },
+  // Only the rail's icon-only buttons are circles.
+  { selector: ".topic-timeline .btn.no-text", token: "full" },
+  { selector: ".topic-timeline .btn:not(.no-text)", token: "sm" },
   { selector: "button.btn-primary", token: "sm" },
   { selector: 'input[type="text"]', token: "sm" },
-  { selector: ".alert", token: "md" },
+  { selector: ".alert", token: "sm" },
   { selector: ".discourse-tag", token: "full" },
   { selector: ".badge-notification", token: "full" },
 ];
 
-/* Findings per combination past this many are counted, not listed: a token
- * that stopped resolving fails every box at once, and the first dozen say it. */
+// Radius problems listed per combination; the rest are only counted.
 const MAX_GEOMETRY_LINES = 12;
 
 // ── In-page helpers ─────────────────────────────────────────────────────────
-//
-// Everything from here to the driver is serialised and run inside the page,
-// so it must be self-contained: no imports, no closure over module state. The
-// colour maths comes from `globalThis.__dfpColor` and the helpers below from
-// `globalThis.__dfpPage`, both installed by init scripts (harness-color.ts
-// says why the factory shape); anything a pass wants to report comes back as
-// plain data.
+// Everything up to the driver runs inside the page, so it must be self-contained:
+// no imports or module state. Shared helpers reach it through globalThis init scripts.
 
 function pageTools() {
-  /**
-   * `tag#id.class` for the element and up to three ancestors, stopping at the
-   * fixture root. The element itself keeps its whole class list: the class a
-   * reader greps for was the fourth on the composer's mini-toggles
-   * (`.btn.no-text.btn-icon.btn-transparent`) and the first report cut it, so
-   * the line named a button the fixture has no such rule for. Ancestors keep
-   * three, dfp- classes first — they are context, not the subject.
-   */
+  /** A `tag#id.class` path: the element with all its classes, then up to three ancestors. */
   const describe = (el: Element, scope: Element): string => {
     const parts: string[] = [];
     let depth = 0;
@@ -274,16 +122,13 @@ interface Finding {
 interface Report {
   /** Runs of text that were graded. */
   runs: number;
-  /**
-   * Graded runs per fixture block, keyed by the block's label, every block
-   * present even at 0 — the driver's presence floor reads the zeros.
-   */
+  /** Graded runs per fixture block label, zeros included for the presence check. */
   runsByBlock: Record<string, number>;
   /** Runs skipped as invisible: hidden, clipped away, opacity ~0, or disabled. */
   hidden: number;
   /** Runs over a bitmap, which have no single colour behind them. */
   indeterminate: number;
-  /** Computed colour strings the colour tools could not read — coverage silently lost. */
+  /** Computed colours the tools could not parse, so those runs went ungraded. */
   unparsed: string[];
   findings: Finding[];
   overflow: null | { scrollWidth: number; clientWidth: number; culprits: string[] };
@@ -295,8 +140,7 @@ function audit(opts: AuditOptions): Report {
   const { WHITE, CLEAR, unparsed, parseColor, over, fade, contrast, hex, imageColors } = g.__dfpColor;
   unparsed.length = 0;
 
-  // Coordinates below are viewport-relative; pinning the scroll makes them
-  // document-relative, which is what the off-page tests assume.
+  // At the top, viewport coordinates equal document ones, which the off-page tests assume.
   window.scrollTo(0, 0);
 
   const scope = document.querySelector<HTMLElement>(".page") ?? document.body;
@@ -307,15 +151,8 @@ function audit(opts: AuditOptions): Report {
     bg: Rgba;
   }
 
-  /**
-   * Walks from a run of text up to the page, painting its colour and the
-   * accumulated background over each layer's own background and fading both
-   * by the layer's opacity, until the background is opaque. A gradient forks
-   * the walk once per stop, so the worst stop is what gets graded; the fork
-   * count is capped because a gradient inside a gradient is a corner nobody
-   * needs graded 256 ways. `styles` are layers with no element of their own
-   * (a pseudo-element), applied before `from` and its ancestors.
-   */
+  // Composites text and background up the ancestors (not siblings) until opaque. Each gradient
+  // stop forks the walk, capped at 16. `styles` are pseudo-element layers, applied first.
   const composite = (
     fg: Rgba,
     styles: CSSStyleDeclaration[],
@@ -371,11 +208,7 @@ function audit(opts: AuditOptions): Report {
     return new DOMRect(left, top, right - left, bottom - top);
   };
 
-  /**
-   * Whether a box has been clipped away: shrunk to under a pixel by an
-   * ancestor's overflow, or hidden by the `clip: rect(0 0 0 0)` /
-   * `clip-path: inset(50%)` visually-hidden idioms.
-   */
+  /** Whether ancestor overflow or a visually-hidden clip / clip-path hides the box. */
   const clippedAway = (box: DOMRect, from: Element): boolean => {
     let { left, top, right, bottom } = box;
     for (let e: Element | null = from; e && e !== document.documentElement; e = e.parentElement) {
@@ -398,9 +231,7 @@ function audit(opts: AuditOptions): Report {
   let hidden = 0;
   let indeterminate = 0;
 
-  // The fixture's blocks, so a graded run can be credited to the one it sits
-  // in. Labelled by the block's own heading; a heading that repeats, or is
-  // missing, gets the block's ordinal so no two blocks share a key.
+  // Fixture blocks keyed by heading, so each graded run is credited to its block.
   const blocks = Array.from(scope.querySelectorAll<HTMLElement>("section.harness-block"));
   const runsByBlock: Record<string, number> = {};
   const labelOf = new Map<Element, string>();
@@ -470,8 +301,7 @@ function audit(opts: AuditOptions): Report {
   };
 
   const isExempt = (el: Element): boolean => el.closest(":disabled, [aria-disabled='true']") !== null;
-  // SVG text is icon glyphs and <title> tooltips here, neither of which is read
-  // off the page; script/style/template children are never rendered.
+  // SVG text here is icons and tooltips, and script/style/template never render.
   const skipTag = (el: Element): boolean =>
     /^(script|style|template|noscript|title)$/i.test(el.tagName) || el.closest("svg") !== null;
   const weightOf = (cs: CSSStyleDeclaration): number => parseInt(cs.fontWeight, 10) || 400;
@@ -500,15 +330,14 @@ function audit(opts: AuditOptions): Report {
     const fill = parseColor(cs.webkitTextFillColor || cs.color) ?? parseColor(cs.color);
     if (!fill) continue; // recorded in `unparsed`
     if (fill[3] === 0) {
-      hidden++; // transparent ink: invisible by design, or gradient text with no one colour
+      hidden++; // transparent ink, or gradient text with no single colour
       continue;
     }
     grade(fill, [], el, text, describe(el), parseFloat(cs.fontSize), weightOf(cs));
   }
 
   // ── ::before / ::after with textual content ──
-  // `content` computes to quoted strings, or to counter()/attr() forms that
-  // resolve to text at paint time. `content: ""` is an icon box, not text.
+  // content is quoted strings or counter()/attr(); `content: ""` is an icon box, not text.
   for (const el of scope.querySelectorAll("*")) {
     if (skipTag(el)) continue;
     for (const pseudo of ["::before", "::after"] as const) {
@@ -573,9 +402,7 @@ function audit(opts: AuditOptions): Report {
   }
 
   // ── Horizontal overflow ──
-  // Measured on the whole document, toolbar included: a scrollbar is a
-  // scrollbar whichever part of the page earned it. The culprits named are the
-  // outermost boxes past the edge that no scrolling ancestor contains.
+  // The whole document, toolbar included. Culprits are the outermost boxes past the edge.
   const de = document.documentElement;
   const clientWidth = de.clientWidth;
   const scrollWidth = Math.max(de.scrollWidth, document.body.scrollWidth);
@@ -616,23 +443,14 @@ function audit(opts: AuditOptions): Report {
 interface GeometryOptions {
   tokenNames: readonly RadiusToken[];
   anchors: RadiusAnchor[];
-  /**
-   * `corners` from the default-radius render of the same theme, density,
-   * width and flags, or null when this is that render. The DOM is the same
-   * document throughout — the toolbar only sets attributes on <html> — so
-   * boxes line up by index.
-   */
+  /** Default-radius corners for this layout, by box index; null when this is that render. */
   baseline: string[] | null;
 }
 
 interface GeometryReport {
   /** The token lengths read off <html>, e.g. `6px`, keyed by token. */
   tokens: Record<RadiusToken, string>;
-  /**
-   * One entry per box under the fixture (elements, then any ::before/::after
-   * with content), the four corners classified: a token name where the corner
-   * equals that token's length, else the raw computed value.
-   */
+  /** Each box's four corners, as token names where they match, else raw values. */
   corners: string[];
   /** Anchor corners compared, on rendered matches only. */
   anchored: number;
@@ -657,14 +475,14 @@ function geometry(opts: GeometryOptions): GeometryReport {
   const problems: string[] = [];
 
   // ── Anchors: what must be rounded, with which token ──
-  // Only matches with a box are graded: getComputedStyle reports a radius on
-  // a display: none element too, so an anchor hidden by a rule (or a hidden
-  // fixture) would otherwise pass. One match may legitimately have no box —
-  // the flags render folds a quiet post's <article> — so the failure is an
-  // anchor NONE of whose matches is rendered, the same failure as matching
-  // nothing.
+  // Only rendered matches count, since a display: none element still reports a radius.
+  // An anchor with no rendered match fails like one that matches nothing.
   let anchored = 0;
   for (const a of opts.anchors) {
+    const want = a.token;
+    const own = want.startsWith("--");
+    const expected = own ? rootStyle.getPropertyValue(want).trim() : tokens[want as RadiusToken];
+    const named = own ? `the language's ${want}` : `the ${want} token`;
     const matched = scope.querySelectorAll(a.selector);
     if (matched.length === 0) {
       problems.push(`nothing under the fixture matches "${a.selector}"; RADIUS_ANCHORS in scripts/check-harness.ts is stale`);
@@ -683,9 +501,9 @@ function geometry(opts: GeometryOptions): GeometryReport {
       for (const corner of a.corners ?? corners) {
         anchored++;
         const got = radiusOf(cs, corner);
-        if (got !== tokens[a.token]) {
+        if (got !== expected) {
           problems.push(
-            `${describe(el)}: ${corner} radius is ${got}, expected the ${a.token} token (${tokens[a.token] || "unset"}) — "${a.selector}"`,
+            `${describe(el)}: ${corner} radius is ${got}, expected ${named} (${expected || "unset"}) — "${a.selector}"`,
           );
         }
       }
@@ -719,8 +537,7 @@ function geometry(opts: GeometryOptions): GeometryReport {
         let counted = false;
         for (let k = 0; k < corners.length; k++) {
           const token = was[k] as RadiusToken;
-          // Not a token's length at the default radius: a literal, a
-          // percentage, a calc() — nothing the variant is expected to move.
+          // Not a token length at the default radius, so the variant should not move it.
           if (!opts.tokenNames.includes(token)) continue;
           if (!counted) {
             compared++;
@@ -809,52 +626,8 @@ async function setFlag(page: Page, attr: string, on: boolean): Promise<void> {
   }
 }
 
-/**
- * Renders the whole page once so every post's style is current, waits out the
- * transitions the switch started, and puts the viewport back.
- *
- * The viewport grows because of perf.css: `content-visibility: auto` on the
- * post stream, and Chromium does not carry a changed inherited custom property
- * into a skipped subtree on demand. After a theme switch, getComputedStyle on
- * a name link three posts down kept returning the PREVIOUS theme's text colour
- * — rgb(33,35,39), light's, on dim's background — through a forced style pass
- * over every element, a forced layout and a wait; the first combination after
- * each switch failed on those posts and the rest of the theme did not. Two
- * alternatives were measured against this one: resolving every element's
- * style by hand refreshed the first switch only, and scrolling the page past
- * the viewport started each post's transitions and then froze them mid-flight
- * the moment the post was skipped again (rgb(78,80,84), between the two
- * themes). A viewport as tall as the document renders every post for real, so
- * the transitions start, run and finish; the height goes back before anything
- * is graded, so `vh` and the screenshot see the real window.
- *
- * The height is read twice. Before the grow, scrollHeight includes the
- * skipped posts at perf.css's `contain-intrinsic-size` estimate (180 px), not
- * at their real height; once they render, the document can be taller than the
- * viewport that was sized for it, and the tail would stay skipped on the old
- * theme — the exact flake this exists for. It did not reproduce (4999 and
- * 5175 px measured, and Chromium's relevance margin around the viewport
- * covered the difference), so the second read is insurance: grow once more
- * if the rendered document turned out taller, still under the cap.
- *
- * The wait looks at playState rather than at whether a transition is still
- * listed: a finished transition leaves document.getAnimations() at the next
- * style recalc, which a skipped post never gets, and on the first attempt the
- * wait timed out on transitions sitting `finished` at currentTime 4016 ms of a
- * 120 ms duration. Finished is settled; the computed value is the target's.
- *
- * Keyframe animations are jumped to their end rather than waited out. The
- * fixture carries transient states by hand — the `.dfp-dep--flash` wash on a
- * mark a chip just scrolled to runs 1.4 s from load with fill-mode `both` —
- * and the first combination is graded within that window while every later
- * one, a toolbar click on the same page, sees the finished frame. Measured:
- * dark-comfortable-1280 alone read the flashed mark at 2.35:1 (#cb7878 on the
- * mid-wash #605050) and the other 41 combinations read it on the bare code
- * background. What is graded here is the resting page, the one the
- * `animations: "disabled"` screenshots show, so a finite animation is
- * finished before the read; an infinite one cannot be (finish() throws) and
- * is left alone, as it was.
- */
+// Grows the viewport to the document so content-visibility: auto posts take the new theme,
+// finishes keyframe animations, waits out transitions, then restores the viewport.
 async function settle(page: Page, width: number): Promise<void> {
   const twoFrames = () =>
     page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
@@ -877,6 +650,7 @@ async function settle(page: Page, width: number): Promise<void> {
       }
     }
   });
+  // playState, not presence: a finished transition stays listed in a skipped post.
   await page.waitForFunction(
     () => document.getAnimations().every((a) => !(a instanceof CSSTransition) || a.playState !== "running"),
     undefined,
@@ -893,8 +667,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  // The directory is exactly this run's output, so a combination that
-  // disappears does not leave a stale screenshot for the artifact to upload.
+  // Clear old screenshots so a removed combination leaves none behind.
   mkdirSync(shotsDir, { recursive: true });
   for (const f of readdirSync(shotsDir)) if (f.endsWith(".png")) unlinkSync(resolve(shotsDir, f));
 
@@ -905,6 +678,7 @@ async function main(): Promise<void> {
       viewport: { width: WIDTHS[0], height: VIEWPORT_HEIGHT },
       deviceScaleFactor: 1,
     });
+    // tsx's keepNames wraps functions in __name(), which the page lacks; make it a no-op.
     await context.addInitScript("globalThis.__name ??= (fn) => fn;");
     await context.addInitScript(`globalThis.__dfpColor = (${colorTools.toString()})();`);
     await context.addInitScript(`globalThis.__dfpPage = (${pageTools.toString()})();`);
@@ -989,8 +763,7 @@ async function main(): Promise<void> {
 
     console.log(`check:harness: rendering ${combos.length} combinations with ${via}`);
 
-    // Aggregated across combinations: the same run fails the same way in every
-    // density, and 30 copies of one line hide the second finding.
+    // Aggregated across combinations, so a run failing everywhere prints once.
     const fails = new Map<string, { f: Finding; combos: string[]; file: string }>();
     const warns = new Map<string, { f: Finding; combos: string[] }>();
     /** `corners` from each default-radius render, by layout. */
@@ -1024,8 +797,7 @@ async function main(): Promise<void> {
       await page.screenshot({ path: shot, fullPage: true, animations: "disabled" });
       if (!existsSync(shot)) errors.push(`${combo.label}: no screenshot was written to ${relative(root, shot)}`);
 
-      // The variant's four lengths: distinct px values, and the same whatever
-      // the theme or density — radius is not theirs to change.
+      // A variant's four lengths: distinct px values, the same in every theme and density.
       const quartet = RADIUS_TOKENS.filter((t) => t !== "full").map((t) => geo.tokens[t]);
       if (quartet.some((v) => !/^\d+(?:\.\d+)?px$/.test(v)) || new Set(quartet).size !== quartet.length) {
         errors.push(
@@ -1074,10 +846,7 @@ async function main(): Promise<void> {
       }
 
       // ── Presence: the grading has to have happened ──
-      // A render that graded nothing, or a fixture block that graded nothing,
-      // is a hidden fixture, not a clean one. One line per render when the
-      // whole page is gone (the per-block lines would say the same five
-      // times), one per block otherwise.
+      // A render or block that graded nothing is hidden, not clean.
       const blockLabels = Object.keys(report.runsByBlock);
       const emptyBlocks = blockLabels.filter((label) => report.runsByBlock[label] === 0);
       const presence: string[] = [];
@@ -1109,8 +878,7 @@ async function main(): Promise<void> {
 
       const status = nFail > 0 || report.overflow || geo.problems.length > 0 || presence.length > 0 ? "FAIL" : " ok ";
       const extra = [
-        // How much was skipped as invisible is part of the answer: a rule that
-        // hides half the fixture would otherwise show up as a cleaner pass.
+        // Shown so a rule hiding half the fixture does not look like a cleaner pass.
         report.hidden > 0 ? `${report.hidden} hidden` : "",
         emptyBlocks.length > 0 ? `${emptyBlocks.length}/${blockLabels.length} blocks empty` : "",
         report.indeterminate > 0 ? `${report.indeterminate} over bitmaps` : "",
@@ -1129,8 +897,7 @@ async function main(): Promise<void> {
 
     const where = (list: string[]) => (list.length > 1 ? `${list[0]} +${list.length - 1} more` : list[0] ?? "");
 
-    // A radius variant that resolves the tokens to another variant's lengths
-    // is a button that does nothing, and its screenshots would show `soft`.
+    // Two radius variants with the same lengths means one button does nothing.
     const byLengths = new Map<string, string>();
     for (const [radius, lengths] of tokensByRadius) {
       const other = byLengths.get(lengths);
@@ -1150,9 +917,7 @@ async function main(): Promise<void> {
     if (existsSync(ratchetPath)) {
       listed = new Set(JSON.parse(readFileSync(ratchetPath, "utf8")) as string[]);
     } else if (process.env["CI"]) {
-      // Bootstrapping on the runner would accept whatever fires today as the
-      // baseline, on every run, and the ratchet would enforce nothing while
-      // ci.yml says it does. The file is born locally and committed.
+      // A baseline made on CI would accept everything, so the file must be committed.
       errors.push(
         `${ratchetRel} is not in the checkout, so the ${WARN_BELOW}:1 ratchet has no baseline. ` +
           `Run \`npm run harness && npm run check:harness\` locally, review the keys it writes, and commit the file.`,
@@ -1189,8 +954,7 @@ async function main(): Promise<void> {
       );
     }
     if (paid.length > 0) {
-      // Not an error, as in check-styles.ts — but the file must shrink when
-      // the debt is paid, or it stops meaning anything.
+      // Not an error, but the file should shrink once entries stop firing.
       console.log(
         `\n  ${paid.length} listed run(s) no longer fire and can be removed from ${ratchetRel}:\n` +
           paid.map((k) => `  ${k}`).join("\n"),

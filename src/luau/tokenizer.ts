@@ -1,30 +1,12 @@
-/**
- * A Luau tokenizer.
- *
- * Two jobs, and the second is the one that matters:
- *
- *  1. Highlighting. The forum's `highlighted_languages` setting lists `lua` and
- *     has no `luau` entry — verified from site settings — so every Luau snippet
- *     is tokenised by highlight.js's *Lua* grammar. Type annotations, `::`
- *     casts, `continue`, generics, string interpolation and compound assignment
- *     all come out wrong. This handles them.
- *
- *  2. Deprecation detection. Finding `wait(` with a regex also finds it inside
- *     `-- don't use wait()`, inside `"wait"`, and inside `myTable.wait`. A
- *     tokenizer knows which is which, and that is the difference between a
- *     feature people trust and one they turn off.
- *
- * Hand-written rather than Shiki: the detector needs a token stream anyway, and
- * a correct Luau tokenizer is a few hundred lines against Shiki's ~100 kB plus
- * a grammar. Doing both from one pass is smaller *and* more accurate here.
- */
+// Luau tokenizer for highlighting (the forum only has the Lua grammar) and for
+// deprecation checks that must skip comments, strings and fields.
 
 import { DOC_DEPRECATED_GLOBALS } from "./docs-names.generated";
 
 export type TokenKind =
   | "keyword"
   | "builtin"
-  /** A deprecated global. Its own kind because it must not wear stdlib blue. */
+  /** A deprecated global; its own kind so it never gets the builtin colour. */
   | "legacy"
   | "ident"
   | "number"
@@ -32,13 +14,7 @@ export type TokenKind =
   | "comment"
   | "operator"
   | "punct"
-  /**
-   * Not produced here, and cannot be: `Humanoid` in `local h: Humanoid` is
-   * spelled exactly like `Humanoid` in `Humanoid.new()`, so type-ness is a
-   * position, not a lexeme. `isTypePosition` in detect.ts decides it and
-   * code-intel.ts paints it. Kept in the union so the kind vocabulary and the
-   * `--dfp-code-*` role vocabulary stay one list.
-   */
+  /** Not produced here; `isTypePosition` in detect.ts decides type positions. */
   | "type"
   | "whitespace";
 
@@ -53,20 +29,11 @@ const KEYWORDS = new Set([
   "and", "break", "do", "else", "elseif", "end", "false", "for", "function",
   "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true",
   "until", "while",
-  // Luau additions. See CONTEXTUAL_KEYWORDS — these three are reserved only in
-  // the positions where they declare something.
+  // Luau additions, reserved only where they declare (see CONTEXTUAL_KEYWORDS).
   "continue", "export", "type",
 ]);
 
-/**
- * Keywords that are still ordinary names everywhere else, and are used that way.
- *
- * `type(v)` is the stdlib function; colouring it keyword-purple two tokens away
- * from `typeof(v)` in builtin-blue said the two were different kinds of thing.
- * `config.type` was worse: purple in the one position where a reserved word
- * cannot appear, and because `keyword` is not a member kind it did not even get
- * the field colour that `config.name` gets.
- */
+/** Keywords that are ordinary names elsewhere, as in `type(v)` and `config.type`. */
 const CONTEXTUAL_KEYWORDS = new Set(["continue", "export", "type"]);
 
 const BUILTINS = new Set([
@@ -82,27 +49,7 @@ const BUILTINS = new Set([
   "Random", "DateTime", "Rect", "Font", "PhysicalProperties",
 ]);
 
-/**
- * Deprecated globals, checked before BUILTINS.
- *
- * These used to sit in BUILTINS, so `wait` and `task` rendered in the same
- * accent blue: the colour said "blessed stdlib" while a wavy underline said the
- * opposite. Dropping them from BUILTINS is not enough on its own — they fall to
- * `ident` and paint as plain text, which is exactly what `ypcall` already did
- * wrong. They need a colour of their own, dimmed, and nothing downstream ever
- * promotes it.
- *
- * The set is the docs' own deprecated flag, not a list kept here. The hand
- * list that preceded it dimmed `time` and `tick`, and neither is deprecated —
- * `time()` is current API — while `elapsedTime`, `getfenv`, `setfenv` and
- * `collectgarbage`, which Creator Docs DO flag, were never dimmed. So the
- * colour said "legacy" on a correct call and "fine" on a flagged one, and the
- * hover card, reading the shard, disagreed with both. One source, generated
- * from the same YAML the card reads: scripts/build-docs-index.ts.
- *
- * Only as a *bare* word. `task.wait` is the replacement for `wait`, not a use
- * of it, so member position (below) never reaches this set.
- */
+/** Deprecated globals, from the docs' own deprecated flag rather than a hand list. */
 const LEGACY_GLOBALS: ReadonlySet<string> = DOC_DEPRECATED_GLOBALS;
 
 const isDigit = (c: string) => c >= "0" && c <= "9";
@@ -110,18 +57,7 @@ const isHex = (c: string) => isDigit(c) || (c >= "a" && c <= "f") || (c >= "A" &
 const isIdentStart = (c: string) => /[A-Za-z_]/.test(c);
 const isIdentPart = (c: string) => /[A-Za-z0-9_]/.test(c);
 
-/**
- * `[[ … ]]`, `[==[ … ]==]`.
- *
- * `null` when this is not a long bracket at all; otherwise the index after the
- * close *and whether it actually closed*. Those are two different answers, and
- * the old single-number signature could not tell them apart: it reported failure
- * as a successful read to end-of-source, so one unterminated `--[[` in a paste
- * rendered every following line grey italic — as if the snippet were commented
- * out — and every downstream check silently stopped. Callers decide what to do,
- * because the right answer differs: an unclosed comment really does run to the
- * end, an unclosed string almost certainly was not a string.
- */
+/** A `[[ … ]]` or `[==[ … ]==]` bracket; callers decide what an unclosed one means. */
 function readLongBracket(
   src: string,
   i: number,
@@ -154,7 +90,6 @@ function skipQuoted(src: string, i: number, to: number): number {
   return to;
 }
 
-/** The last token that carries meaning, for the one lookbehind this needs. */
 function lastSignificant(tokens: Token[]): Token | null {
   for (let j = tokens.length - 1; j >= 0; j--) {
     const t = tokens[j]!;
@@ -163,13 +98,7 @@ function lastSignificant(tokens: Token[]): Token | null {
   return null;
 }
 
-/**
- * `type Point = …` and `type Map<K, V> = …` declare; `type(v)` calls.
- *
- * `from` is the index just past the word. Whitespace only — `type --[[?]] X` is
- * not a shape anyone writes, and skipping comments here would cost a second
- * scanner for nothing.
- */
+/** `type X =` and `type X<T> =` declare; `type(v)` calls. `from` is just past the word. */
 function declaresType(src: string, from: number, to: number): boolean {
   let j = from;
   while (j < to && /\s/.test(src[j]!)) j++;
@@ -181,12 +110,11 @@ function declaresType(src: string, from: number, to: number): boolean {
   return src[j] === "=" && src[j + 1] !== "=";
 }
 
-/** Is a keyword actually reserved *here*, or is it one of the contextual three? */
+/** Whether this keyword is reserved here; the contextual three often are not. */
 function keywordHere(word: string, isMember: boolean, src: string, from: number, to: number): boolean {
   if (!CONTEXTUAL_KEYWORDS.has(word)) return true;
   if (isMember) return false;
-  // `type` is the only one that is also a stdlib function. Keep the keyword
-  // colour where it declares and let `type(v)` fall through to the builtin.
+  // `type` is also a stdlib function, so it is a keyword only where it declares.
   if (word !== "type") return true;
   return declaresType(src, from, to);
 }
@@ -197,13 +125,7 @@ export function tokenize(src: string): Token[] {
   return tokens;
 }
 
-/**
- * Tokenize `src[from … to)` into `tokens`, with offsets absolute into `src`.
- *
- * The range exists so an interpolated string can hand its `{ … }` expressions
- * back to the same code, at their real positions, and have them land in the same
- * flat stream — see the backtick branch.
- */
+/** Tokenizes `src[from … to)` at absolute offsets, so template `{ … }` can recurse. */
 function scan(src: string, from: number, to: number, tokens: Token[]): void {
   let i = from;
   const push = (kind: TokenKind, start: number, end: number) =>
@@ -212,7 +134,6 @@ function scan(src: string, from: number, to: number, tokens: Token[]): void {
   while (i < to) {
     const c = src[i]!;
 
-    // Whitespace
     if (/\s/.test(c)) {
       const start = i;
       while (i < to && /\s/.test(src[i]!)) i++;
@@ -220,13 +141,11 @@ function scan(src: string, from: number, to: number, tokens: Token[]): void {
       continue;
     }
 
-    // Comments — long form first, so `--[[ … ]]` is not read as `--` to EOL.
+    // Comments: long form first, so `--[[ … ]]` isn't read as a line comment.
     if (c === "-" && src[i + 1] === "-") {
       const start = i;
       const long = readLongBracket(src, i + 2, to);
-      // An unterminated `--[[` really does comment out everything after it, so
-      // swallowing to the end is what the parser would do. Only the *string*
-      // case below is worth recovering from.
+      // An unclosed `--[[` really does comment out the rest, so swallow to the end.
       if (long) {
         i = long.end;
       } else {
@@ -236,7 +155,6 @@ function scan(src: string, from: number, to: number, tokens: Token[]): void {
       continue;
     }
 
-    // Long strings
     if (c === "[") {
       const long = readLongBracket(src, i, to);
       if (long?.closed) {
@@ -245,13 +163,9 @@ function scan(src: string, from: number, to: number, tokens: Token[]): void {
         push("string", start, i);
         continue;
       }
-      /* Unterminated: fall through deliberately. `[` opens an index expression
-       * far more often than it opens a forty-line string, so emitting it as
-       * punct and carrying on keeps the rest of the block's colours, marks and
-       * links — where treating it as a string to end-of-source lost all three. */
+      // Unclosed: fall through, since `[` is far more often an index than a string.
     }
 
-    // Quoted strings
     if (c === '"' || c === "'") {
       const start = i;
       const quote = c;
@@ -266,16 +180,7 @@ function scan(src: string, from: number, to: number, tokens: Token[]): void {
       continue;
     }
 
-    /* Luau interpolated strings: `hi {player.Name}`. Backticks are not Lua at
-     * all, which is one of the things the Lua grammar gets visibly wrong.
-     *
-     * Emitted as a flat run — literal, `{`, the expression's own tokens, `}` —
-     * rather than one opaque token, for two reasons. `hum.Health` inside a
-     * template lost the `Humanoid.Health` resolution it gets three characters
-     * outside one, and interpolation is a third of the stated reason this file
-     * exists. And the newline bail is the one the quoted-string loop above has
-     * always had: without it a single stray backtick collapsed every following
-     * line into one string span, taking every mark and link on them with it. */
+    // Interpolated strings: `{ … }` expressions are scanned as code in the same stream.
     if (c === "`") {
       const start = i;
       let run = i; // start of the current literal run, opening backtick included
@@ -291,9 +196,7 @@ function scan(src: string, from: number, to: number, tokens: Token[]): void {
         push("punct", i, i + 1);
         i++;
 
-        /* The expression ends at the brace matching this one. Table
-         * constructors nest braces and nested templates hide them inside
-         * strings, so count depth and skip anything quoted. */
+        // Find the matching `}`: tables nest braces and strings can hide them.
         const expr = i;
         let depth = 0;
         while (i < to) {
@@ -320,7 +223,6 @@ function scan(src: string, from: number, to: number, tokens: Token[]): void {
       continue;
     }
 
-    // Numbers, including 0x hex and Luau's 0b binary and _ separators.
     if (isDigit(c) || (c === "." && isDigit(src[i + 1] ?? ""))) {
       const start = i;
       if (c === "0" && (src[i + 1] === "x" || src[i + 1] === "X")) {
@@ -341,19 +243,13 @@ function scan(src: string, from: number, to: number, tokens: Token[]): void {
       continue;
     }
 
-    // Identifiers and keywords
     if (isIdentStart(c)) {
       const start = i;
       while (i < to && isIdentPart(src[i]!)) i++;
       const word = src.slice(start, i);
 
-      /* After a `.` or `:` the word is a field name, and field names live in
-       * their own namespace: `config.type` is nobody's reserved word, and
-       * `task.wait` is the *replacement* for `wait` rather than a use of it —
-       * dimming it as legacy would have told people the correct answer was the
-       * deprecated one. BUILTINS still applies here: the member colour comes
-       * from position downstream, and `Enum.Font` has resolved through the
-       * builtin kind since before this branch existed. */
+      // After `.` or `:` a word is a field: never a keyword or legacy (`config.type`,
+      // `task.wait`). Builtins still apply, so `Enum.Font` keeps its colour.
       const prev = lastSignificant(tokens);
       const isMember =
         prev !== null && prev.kind === "punct" && (prev.value === "." || prev.value === ":");
@@ -365,8 +261,7 @@ function scan(src: string, from: number, to: number, tokens: Token[]): void {
       continue;
     }
 
-    // Operators. Longest match first so `::`, `...`, `//=` are not split —
-    // `::` in particular is a Luau type cast the Lua grammar has no concept of.
+    // Operators, longest match first so `::`, `...` and `//=` are not split.
     const three = src.slice(i, i + 3);
     const two = src.slice(i, i + 2);
     if (three === "..." || three === "//=" || three === "..=") {
@@ -393,7 +288,7 @@ function scan(src: string, from: number, to: number, tokens: Token[]): void {
   }
 }
 
-/** Tokens that carry meaning — the stream a detector should walk. */
+/** The stream a detector should walk: no whitespace or comments. */
 export function significant(tokens: Token[]): Token[] {
   return tokens.filter((t) => t.kind !== "whitespace" && t.kind !== "comment");
 }

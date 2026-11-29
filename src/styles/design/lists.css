@@ -1,0 +1,713 @@
+/* Design language for lists: discovery nav, topic list, /categories, search, directory.
+ * Only the look changes here; layout and spacing stay the component files'. */
+
+/* ── Discovery navigation ───────────────────────────────────────────────── */
+
+/* Latest / New / Unread / Top tabs. Set per row, not on the root, because
+ * Discourse's j/k post cursor also reads --d-nav-color--active. */
+html[data-dfp][data-dfp-theme] .nav-pills {
+  --d-nav-color: var(--dfp-text-2);
+  --d-nav-color--hover: var(--dfp-text);
+  --d-nav-color--active: var(--dfp-text);
+  --d-nav-bg-color--hover: transparent;
+  --d-nav-bg-color--active: transparent;
+  --d-nav-border-color--active: var(--dfp-text);
+  --d-nav-underline-height: 2px;
+}
+
+html[data-dfp][data-dfp-theme] .nav-pills > li > a {
+  color: var(--dfp-text-2);
+  font-weight: var(--dfp-fw-normal);
+}
+
+html[data-dfp][data-dfp-theme] .nav-pills > li > a:is(:hover, .active) {
+  color: var(--dfp-text);
+  font-weight: var(--dfp-fw-normal);
+}
+
+/* Scoped so the profile's tab rows, which profile.css sizes, are left alone. */
+html[data-dfp][data-dfp-theme] .navigation-container .nav-pills > li > a {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-normal);
+}
+
+html[data-dfp][data-dfp-theme] .navigation-container .nav-pills > li > a:hover,
+html[data-dfp][data-dfp-theme] .navigation-container .nav-pills > li > a.active {
+  color: var(--dfp-text);
+}
+
+/* The active tab's indicator, pinned at 2px over the forum's own height. */
+html[data-dfp][data-dfp-theme] .navigation-container .nav-pills > li > a.active::after {
+  background: var(--dfp-text);
+  block-size: 2px;
+}
+
+/* The count beside "Unread". */
+html[data-dfp][data-dfp-theme] .navigation-container .nav-pills .badge-notification {
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+}
+
+/* The category and tag drops are filter chips; padding and height stay chrome.css's. */
+html[data-dfp][data-dfp-theme] .select-kit.category-drop .select-kit-header,
+html[data-dfp][data-dfp-theme] .select-kit.tag-drop .select-kit-header {
+  background: var(--dfp-shift-300);
+  border: 0;
+  border-radius: var(--dfp-r-full);
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .select-kit.category-drop .select-kit-header:hover,
+html[data-dfp][data-dfp-theme] .select-kit.tag-drop .select-kit-header:hover,
+html[data-dfp][data-dfp-theme] .select-kit.category-drop.is-expanded .select-kit-header,
+html[data-dfp][data-dfp-theme] .select-kit.tag-drop.is-expanded .select-kit-header {
+  background: var(--dfp-shift-400);
+  color: var(--dfp-text);
+}
+
+/* A chosen category's badge drops its own chip fill inside the drop. */
+html[data-dfp][data-dfp-theme] .select-kit.category-drop .select-kit-header .badge-category {
+  padding: 0;
+  background: transparent;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/* ── Action cluster: Report Bug, New Topic, drafts, notifications ──────── */
+html[data-dfp][data-dfp-theme] .navigation-container button,
+html[data-dfp][data-dfp-theme] .navigation-container a.btn {
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+/* New Topic is the row's primary button, though Discourse renders it .btn-default. */
+html[data-dfp][data-dfp-theme] #create-topic {
+  background: var(--dfp-accent-strong);
+  border-color: transparent;
+  color: var(--dfp-on-accent);
+}
+
+html[data-dfp][data-dfp-theme] #create-topic:hover {
+  background: var(--dfp-accent-strong-hover);
+  color: var(--dfp-on-accent);
+}
+
+html[data-dfp][data-dfp-theme] #create-topic .d-icon {
+  color: var(--dfp-on-accent);
+}
+
+/* Report Bug is Roblox's MUI button: drop MUI's fill, shadow and letter-spacing. */
+html[data-dfp][data-dfp-theme] .navigation-container button.MuiButton-root {
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text);
+  box-shadow: none;
+  letter-spacing: normal;
+}
+
+html[data-dfp][data-dfp-theme] .navigation-container button.MuiButton-root:hover {
+  background: var(--dfp-shift-400);
+  box-shadow: none;
+}
+
+html[data-dfp][data-dfp-theme] .navigation-container button.no-text,
+html[data-dfp][data-dfp-theme] .navigation-container button.btn-icon {
+  border-color: transparent;
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .navigation-container button.no-text:hover,
+html[data-dfp][data-dfp-theme] .navigation-container button.btn-icon:hover {
+  background: var(--dfp-shift-400);
+  color: var(--dfp-text);
+}
+
+/* Under 640px the tabs fold into this button; it is .no-text but shows the tab name. */
+html[data-dfp][data-dfp-theme] .navigation-container button.list-control-toggle-link-trigger,
+html[data-dfp][data-dfp-theme] .navigation-container button.list-control-toggle-link-trigger:hover {
+  inline-size: auto;
+  padding-inline: var(--dfp-s-3);
+  background: transparent;
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-normal);
+}
+
+/* Even 8px gaps in the cluster and at least 16px from the tabs. The auto margin
+ * is on the cluster so a wrapped cluster still sits at the right. */
+html[data-dfp][data-dfp-theme] .navigation-container #navigation-bar {
+  margin-inline-end: var(--dfp-s-4);
+}
+
+html[data-dfp][data-dfp-theme] .navigation-container .navigation-controls {
+  column-gap: var(--dfp-s-2);
+  margin-inline-start: auto;
+}
+
+html[data-dfp][data-dfp-theme] .navigation-container .navigation-controls > * {
+  margin-inline: 0;
+}
+
+/* New Topic and its chevron form a split button, unless a disabled button's info icon
+ * sits between them. The seam margin is on the wrapper so a wrapped chevron aligns. */
+html[data-dfp][data-dfp-theme] .navigation-container .fk-d-button-tooltip:has(> #create-topic:last-child):has(+ .topic-drafts-menu-trigger) {
+  margin-inline-end: calc(1px - var(--dfp-s-2));
+}
+
+html[data-dfp][data-dfp-theme] .navigation-container .fk-d-button-tooltip:has(> #create-topic:last-child):has(+ .topic-drafts-menu-trigger) #create-topic {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+html[data-dfp][data-dfp-theme] .navigation-container .fk-d-button-tooltip:has(> #create-topic:last-child) + .topic-drafts-menu-trigger {
+  inline-size: 28px;
+  border-color: transparent;
+  border-radius: 0;
+  border-start-end-radius: var(--dfp-r-sm);
+  border-end-end-radius: var(--dfp-r-sm);
+  background: var(--dfp-accent-strong);
+  color: var(--dfp-on-accent);
+}
+
+html[data-dfp][data-dfp-theme] .navigation-container .fk-d-button-tooltip:has(> #create-topic:last-child) + .topic-drafts-menu-trigger:is(:hover, [aria-expanded="true"]) {
+  background: var(--dfp-accent-strong-hover);
+  color: var(--dfp-on-accent);
+}
+
+html[data-dfp][data-dfp-theme] .navigation-container .fk-d-button-tooltip:has(> #create-topic:last-child) + .topic-drafts-menu-trigger .d-icon {
+  color: inherit;
+}
+
+/* Lift the focused half so the other half can't cover its ring. */
+html[data-dfp][data-dfp-theme] .navigation-container .fk-d-button-tooltip:has(> #create-topic:last-child):has(+ .topic-drafts-menu-trigger) #create-topic:focus-visible,
+html[data-dfp][data-dfp-theme] .navigation-container .fk-d-button-tooltip:has(> #create-topic:last-child) + .topic-drafts-menu-trigger:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── "See N new or updated topics" ─────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .show-more .alert {
+  border: 0;
+  background: color-mix(in srgb, var(--dfp-accent-strong) 16%, transparent);
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-medium);
+}
+
+html[data-dfp][data-dfp-theme] .show-more .alert:hover {
+  background: color-mix(in srgb, var(--dfp-accent-strong) 24%, transparent);
+}
+
+/* ── Column headers ──────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .topic-list-header th,
+html[data-dfp][data-dfp-theme] .topic-list-header th > a,
+html[data-dfp][data-dfp-theme] .topic-list-header th > button,
+html[data-dfp][data-dfp-theme] .topic-list-header th .d-button-label {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* ── Rows ────────────────────────────────────────────────────────────────
+ * One fill for every status; it ties topic-list.css's tints and wins on order. */
+html[data-dfp][data-dfp-theme] .topic-list-item > td {
+  background: var(--dfp-surface-1);
+  border-color: var(--dfp-stroke-emphasis);
+}
+
+/* Opaque, not a shift: an overlay here would replace the card's fill, not tint it. */
+html[data-dfp][data-dfp-theme] .topic-list-item:hover > td {
+  background: var(--dfp-card-hover);
+  border-color: var(--dfp-stroke-emphasis);
+}
+
+/* The j/k cursor row; after the hover rule so it still shows when hovered. */
+html[data-dfp][data-dfp-theme] .topic-list-item.selected > td {
+  background: var(--dfp-card-selected);
+  border-color: var(--dfp-stroke-emphasis);
+}
+
+/* ── Title ───────────────────────────────────────────────────────────────
+ * Weight is left to topic-list.css, whose read-topic rule lowers it. */
+html[data-dfp][data-dfp-theme] .topic-list-item .link-top-line a.title {
+  font-size: var(--dfp-fs-md);
+  letter-spacing: normal;
+}
+
+html[data-dfp][data-dfp-theme] .topic-list-item:hover .link-top-line a.title {
+  color: var(--dfp-text);
+}
+
+/* Restated, or the hover rule above would brighten read titles. */
+html[data-dfp][data-dfp-theme] .topic-list-item.visited .link-top-line a.title,
+html[data-dfp][data-dfp-theme] .topic-list-item .link-top-line a.title.visited {
+  color: var(--dfp-text-2);
+}
+
+/* ── Status ──────────────────────────────────────────────────────────── */
+
+/* Solved: a pill ahead of the category chip. */
+html[data-dfp][data-dfp-theme] .topic-list-item.dfp-solved .link-bottom-line::before {
+  content: "Solved";
+  padding: var(--dfp-s-1) var(--dfp-s-2);
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-solved-tint);
+  color: var(--dfp-solved-on-tint);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  line-height: calc(4 / 3);
+  white-space: nowrap;
+}
+
+/* Stale: the date in the warning colour, without topic-list.css's dot. */
+html[data-dfp][data-dfp-theme] .topic-list-item.dfp-stale .age::after {
+  content: none;
+}
+
+html[data-dfp][data-dfp-theme] .topic-list-item.dfp-stale .age,
+html[data-dfp][data-dfp-theme] .topic-list-item.dfp-stale .age a,
+html[data-dfp][data-dfp-theme] .topic-list-item.dfp-stale .age .relative-date {
+  color: var(--dfp-warning);
+}
+
+/* "Staff replied": 20px tall so it fits the title's line without spreading it. */
+html[data-dfp][data-dfp-theme]
+  .topic-list-item:has(.posters a.group-Roblox_Staff:not(:first-child))
+  .link-top-line::after {
+  padding: 2px var(--dfp-s-2);
+  border: 0;
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-staff-tint);
+  font-weight: var(--dfp-fw-medium);
+  line-height: calc(4 / 3);
+  letter-spacing: normal;
+}
+
+/* ── Category chips ──────────────────────────────────────────────────────
+ * The flex row is restated so it doesn't depend on which stock sheet loads. */
+html[data-dfp][data-dfp-theme] .badge-category__wrapper .badge-category {
+  display: flex;
+  align-items: center;
+  padding: var(--dfp-s-1) var(--dfp-s-2);
+  border: 0;
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  line-height: calc(4 / 3);
+}
+
+/* A dot, not stock's square. The background shorthand clears stock's two-colour split;
+ * the ring keeps near-black and near-white categories visible. */
+html[data-dfp][data-dfp-theme] .badge-category.--style-square::before {
+  content: "";
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--category-badge-color, var(--dfp-text-3));
+  box-shadow: inset 0 0 0 1px var(--dfp-swatch-ring);
+}
+
+/* A restricted category's lock moves after the name. */
+html[data-dfp][data-dfp-theme] .badge-category > .d-icon-lock {
+  order: 1;
+  flex: none;
+  inline-size: 10px;
+  block-size: 10px;
+  margin: 0;
+  color: var(--dfp-text-3);
+}
+
+/* Only the chip answers the pointer, not the row it sits in. */
+html[data-dfp][data-dfp-theme] .badge-category__wrapper:hover .badge-category {
+  background: var(--dfp-shift-400);
+}
+
+/* ── Tags ────────────────────────────────────────────────────────────────
+ * The list selector is repeated to beat topic-list.css's three-class tag rule. */
+html[data-dfp][data-dfp-theme] .discourse-tag,
+html[data-dfp][data-dfp-theme] .topic-list .discourse-tags .discourse-tag {
+  padding: var(--dfp-s-1) var(--dfp-s-2);
+  border: 0;
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  line-height: calc(4 / 3);
+}
+
+html[data-dfp][data-dfp-theme] .discourse-tag:hover,
+html[data-dfp][data-dfp-theme] .topic-list .discourse-tags .discourse-tag:hover {
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text);
+}
+
+/* ── "Last visit" ────────────────────────────────────────────────────────
+ * Stock's separator properties are all restated so the label centres in a real gap. */
+html[data-dfp][data-dfp-theme] .topic-list .topic-list-item-separator > td {
+  position: relative;
+  padding: var(--dfp-s-2) 0;
+  border: 0;
+  background: transparent;
+  line-height: var(--dfp-lh-snug);
+  text-align: center;
+}
+
+html[data-dfp][data-dfp-theme] .topic-list .topic-list-item-separator > td::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  block-size: 1px;
+  background: var(--dfp-stroke-default);
+}
+
+/* The page colour breaks the line behind the label. Inline-block so ::first-letter
+ * can capitalise the lowercase "last visit". */
+html[data-dfp][data-dfp-theme] .topic-list .topic-list-item-separator > td span {
+  position: relative;
+  inset: auto;
+  display: inline-block;
+  padding: 0 var(--dfp-s-2);
+  background: var(--dfp-bg);
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  line-height: var(--dfp-lh-snug);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+html[data-dfp][data-dfp-theme] .topic-list .topic-list-item-separator > td span::first-letter {
+  text-transform: uppercase;
+}
+
+/* ── /categories ─────────────────────────────────────────────────────────
+ * Ties chrome.css's hover rule and comes later, so the edge holds on hover. */
+html[data-dfp][data-dfp-theme] table.category-list > tbody > tr > td {
+  border-color: var(--dfp-stroke-emphasis);
+}
+
+html[data-dfp][data-dfp-theme] table.category-list > tbody > tr:hover > td {
+  background: var(--dfp-card-hover);
+}
+
+/* The category colour is a dot before the name, not a rail down the left edge.
+ * --category-badge-color is set inline on td.category. */
+html[data-dfp][data-dfp-theme] table.category-list > tbody > tr > td:first-child {
+  border-inline-start: 1px solid var(--dfp-stroke-emphasis);
+}
+
+html[data-dfp][data-dfp-theme] table.category-list td.category .category-name::before {
+  content: "";
+  flex: none;
+  inline-size: 10px;
+  block-size: 10px;
+  /* Centres the dot on the first line's capitals, 0.04em above the line's middle. */
+  margin-block-start: calc((1lh - 10px) / 2 - 0.04em);
+  margin-inline-end: var(--dfp-s-2);
+  border-radius: 50%;
+  background: var(--category-badge-color, var(--dfp-text-3));
+  box-shadow: inset 0 0 0 1px var(--dfp-swatch-ring);
+}
+
+/* The name holds a full category badge, unwrapped below so only its words show. */
+html[data-dfp][data-dfp-theme] .category-title-link .category-name {
+  display: flex;
+  align-items: flex-start;
+  min-inline-size: 0;
+}
+
+/* display: contents still inherits, so each wrapper passes the title's type through. */
+html[data-dfp][data-dfp-theme] .category-title-link .category-name > span,
+html[data-dfp][data-dfp-theme] .category-title-link .category-name .badge-category__wrapper,
+html[data-dfp][data-dfp-theme] .category-title-link .category-name .badge-category__wrapper .badge-category {
+  display: contents;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  white-space: inherit;
+}
+
+html[data-dfp][data-dfp-theme] .category-title-link .category-name .badge-category.--style-square::before {
+  content: none;
+}
+
+/* Let the words wrap; the badge would clip them to one line. */
+html[data-dfp][data-dfp-theme] .category-title-link .category-name .badge-category__name {
+  min-inline-size: 0;
+  overflow: visible;
+  color: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Flex so order can move the lock after the name, wherever Discourse puts it. */
+html[data-dfp][data-dfp-theme] .category-title-link .category-text-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* Inherits the title's line-height (Discourse sets icons to 1) so 1lh is the line's. */
+html[data-dfp][data-dfp-theme] .category-title-link .category-text-title > .d-icon-lock,
+html[data-dfp][data-dfp-theme] .category-title-link .category-name .badge-category > .d-icon-lock {
+  order: 1;
+  flex: none;
+  inline-size: 12px;
+  block-size: 12px;
+  margin: calc((1lh - 12px) / 2 - 0.04em) 0 0;
+  color: var(--dfp-text-3);
+  line-height: inherit;
+}
+
+html[data-dfp][data-dfp-theme] .category-title-link .category-name .badge-category > .d-icon-lock {
+  margin-inline-start: 6px;
+}
+
+/* A subcategory with counts is one chip: "● Announcements │ 46 unread".
+ * The fill moves from the badge to the pair, so there is one pill, not two. */
+html[data-dfp][data-dfp-theme] table.category-list .subcategories .subcategory:has(> .category__badges > .badge-notification) {
+  padding-inline-end: var(--dfp-s-2);
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-shift-300);
+}
+
+html[data-dfp][data-dfp-theme] table.category-list .subcategories .subcategory:has(> .category__badges > .badge-notification):hover {
+  background: var(--dfp-shift-400);
+}
+
+html[data-dfp][data-dfp-theme] table.category-list .subcategories .subcategory:has(> .category__badges > .badge-notification) .badge-category,
+html[data-dfp][data-dfp-theme] table.category-list .subcategories .subcategory:has(> .category__badges > .badge-notification) .badge-category__wrapper:hover .badge-category {
+  background: transparent;
+}
+
+html[data-dfp][data-dfp-theme] table.category-list .subcategories .category__badges {
+  flex-wrap: nowrap;
+  margin: 0;
+  padding-inline-start: var(--dfp-s-2);
+  border-inline-start: 1px solid var(--dfp-stroke-emphasis);
+  line-height: calc(4 / 3);
+}
+
+/* The category name and weekly rate. */
+html[data-dfp][data-dfp-theme] .category-title-link .category-name,
+html[data-dfp][data-dfp-theme] table.category-list td.topics .value {
+  font-size: var(--dfp-fs-md);
+  letter-spacing: normal;
+}
+
+/* Column headers. */
+html[data-dfp][data-dfp-theme] table.category-list > thead th {
+  color: var(--dfp-text-2);
+  font-weight: var(--dfp-fw-medium);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* ── Muted categories ────────────────────────────────────────────────────
+ * A disclosure card under the list; its muted rows are a second table.category-list. */
+html[data-dfp][data-dfp-theme] .muted-categories {
+  margin-block-start: var(--dfp-s-5);
+}
+
+/* Zero Discourse's 3px and -3px offsets so rows and card share the page's edges. */
+html[data-dfp][data-dfp-theme] table.category-list {
+  margin-inline: 0;
+}
+
+html[data-dfp][data-dfp-theme] .muted-categories .muted-categories-link {
+  margin-inline: 0;
+}
+
+/* Its radius beats base.css's 6px focus radius, so the ring keeps the card's shape. */
+html[data-dfp][data-dfp-theme] .muted-categories .muted-categories-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dfp-s-3);
+  padding: var(--dfp-row-pad-y) var(--dfp-row-pad-x);
+  border: 1px solid var(--dfp-stroke-emphasis);
+  border-radius: var(--dfp-r-md);
+  background: var(--dfp-surface-1);
+  color: var(--dfp-text-2);
+  text-decoration: none;
+  transition:
+    background-color var(--dfp-dur-2) var(--dfp-ease),
+    color var(--dfp-dur-2) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .muted-categories .muted-categories-link:hover {
+  background: var(--dfp-card-hover);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .muted-categories .muted-categories-heading {
+  margin: 0;
+  color: inherit;
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+html[data-dfp][data-dfp-theme] .muted-categories .muted-categories-link .d-icon {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--dfp-text-3);
+}
+
+html[data-dfp][data-dfp-theme] .muted-categories .muted-categories-link:hover .d-icon {
+  color: var(--dfp-text-2);
+}
+
+/* Muted rows drop their fill and hover with the shift overlay:
+ * the opaque card step is invisible on the light page. */
+html[data-dfp][data-dfp-theme] .muted-categories table.category-list > tbody > tr > td {
+  background: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .muted-categories table.category-list > tbody > tr:hover > td {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .muted-categories table.category-list .category-title-link .category-name {
+  color: var(--dfp-text-2);
+}
+
+/* ── Full-page search: results ─────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .search-container .fps-result {
+  border-block-end-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .search-container .fps-result:hover {
+  background: var(--dfp-shift-200);
+}
+
+/* The j/k cursor: a fill, replacing search.css's accent bar. */
+html[data-dfp][data-dfp-theme] .search-container .fps-result.selected {
+  background: var(--dfp-shift-300);
+  box-shadow: none;
+}
+
+/* .topic-title is named too: Discourse can colour it apart from its link. */
+html[data-dfp][data-dfp-theme] .search-container .fps-result .search-link,
+html[data-dfp][data-dfp-theme] .search-container .fps-result .search-link .topic-title {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .search-container .fps-result .search-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* "2 years old" and "Solved" pills, 20px so the meta line keeps its height. */
+html[data-dfp][data-dfp-theme] .dfp-search-age,
+html[data-dfp][data-dfp-theme] .dfp-search-meta .dfp-search-solved {
+  padding: 2px var(--dfp-s-2);
+  border: 0;
+  border-radius: var(--dfp-r-full);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  line-height: calc(4 / 3);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-search-age {
+  background: var(--dfp-warning-tint);
+  color: var(--dfp-warning-on-tint);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-search-meta .dfp-search-solved {
+  background: var(--dfp-solved-tint);
+  color: var(--dfp-solved-on-tint);
+}
+
+/* ── Full-page search: header, filters, form ─────────────────────────────── */
+
+html[data-dfp][data-dfp-theme] .search-container .search-header {
+  border-color: var(--dfp-stroke-emphasis);
+  border-radius: var(--dfp-r-md);
+}
+
+html[data-dfp][data-dfp-theme] .search-container .search-header h1 {
+  font-weight: var(--dfp-fw-bold);
+  letter-spacing: -0.01em;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-search-filters {
+  border-block-start-color: var(--dfp-stroke-default);
+}
+
+/* Quick filter chips. */
+html[data-dfp][data-dfp-theme] .btn.dfp-search-filter {
+  min-block-size: 32px;
+  padding: 0 var(--dfp-s-3);
+  border-color: transparent;
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .btn.dfp-search-filter:hover {
+  background: var(--dfp-shift-400);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .btn.dfp-search-filter[aria-pressed="true"] {
+  background: var(--dfp-sub-emphasis-bg);
+  border-color: transparent;
+  color: var(--dfp-sub-emphasis-fg);
+}
+
+/* A pressed chip can't get lighter, so its hover moves toward the label colour. */
+html[data-dfp][data-dfp-theme] .btn.dfp-search-filter[aria-pressed="true"]:hover {
+  background: color-mix(in srgb, var(--dfp-sub-emphasis-bg) 88%, var(--dfp-sub-emphasis-fg));
+  color: var(--dfp-sub-emphasis-fg);
+}
+
+html[data-dfp][data-dfp-theme] .search-advanced-options .control-label {
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-medium);
+}
+
+/* ── Directory and group member tables ───────────────────────────────────
+ * Shared by /u, /g/{name} and the follows lists. */
+
+html[data-dfp][data-dfp-theme] .directory-table__column-header {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+html[data-dfp][data-dfp-theme] .directory-table__header {
+  background: var(--dfp-table-head);
+  border-block-end-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .directory-table__row {
+  border-block-end-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .directory-table__row:hover {
+  background: var(--dfp-shift-200);
+}

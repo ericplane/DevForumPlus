@@ -1,18 +1,5 @@
-/**
- * Colour maths for check-harness.ts, in a module of its own for one reason: it
- * runs inside the page. Playwright ships a function to the browser as source,
- * so everything the audit needs has to sit inside one function with no
- * imports — and a function that can only run in a page cannot be tested.
- * `colorTools()` is that function: check-harness.ts installs it in the page
- * as an init script (`globalThis.__dfpColor = (colorTools)()`), and
- * tests/unit/harness-color.test.ts calls it in Node, where there is no
- * document and the canvas fallback has to stay out of the way.
- *
- * Nothing inside the factory may reference module scope — no imports, no
- * constants outside it, no helpers beside it — or the page's copy throws
- * ReferenceError at the first call. The type alias is the one exception,
- * because it is erased.
- */
+// Colour maths for check-harness.ts, in its own module so unit tests can run it in Node.
+// It is installed in the page as source, so nothing in colorTools() may use module scope.
 
 export type Rgba = [number, number, number, number];
 
@@ -21,18 +8,12 @@ export function colorTools() {
   const WHITE: Rgba = [255, 255, 255, 1];
   const CLEAR: Rgba = [0, 0, 0, 0];
 
-  /** Computed colour strings parseColor could not read — coverage silently lost. */
+  /** Computed colours parseColor could not read, so those runs go ungraded. */
   const unparsed: string[] = [];
   let canvas: CanvasRenderingContext2D | null | undefined;
 
-  /* Chromium serialises computed sRGB colours in the legacy comma form,
-   * `rgb(r, g, b)` / `rgba(r, g, b, a)`, and everything the 82 color-mix(in
-   * oklab …) tokens produce as `oklab(L a b / alpha)` — measured on the first
-   * run: eight distinct oklab() values per theme, every one a border or a
-   * tinted surface behind text. A 2D canvas was the first idea for those
-   * (assign any CSS colour, read back sRGB); Edge 140 hands the oklab() string
-   * straight back, so the conversion is done here from the published OKLab
-   * matrices instead. The canvas stays as the last resort for anything else. */
+  // Computed colours come as legacy rgb()/rgba() or, from color-mix(), as oklab(). Edge's
+  // canvas can't convert oklab(), so parseModern does it and canvas is the last resort.
   const parseSimple = (raw: string): Rgba | null => {
     const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(raw);
     if (m) {
@@ -70,15 +51,13 @@ export function colorTools() {
     ];
   };
 
-  /** `oklab(L a b / α)`, `oklch(L C h / α)` and `color(srgb r g b / α)`, as computed values serialise them. */
+  /** oklab(), oklch() and color(srgb …) in the form computed values serialise them. */
   const parseModern = (raw: string): Rgba | null => {
     const m = /^(oklab|oklch|color)\(\s*([^/)]*?)\s*(?:\/\s*([\d.]+%?)\s*)?\)$/.exec(raw);
     if (!m) return null;
     const alpha = m[3] === undefined ? 1 : m[3].endsWith("%") ? parseFloat(m[3]) / 100 : parseFloat(m[3]);
     const parts = m[2]!.split(/\s+/);
-    // A percentage is relative to the channel's reference range: 100% of
-    // lightness is 1, of an oklab a/b or oklch chroma is 0.4, of an sRGB
-    // channel is 1. `none` is a missing component, which reads as 0.
+    // 100% is 1 for lightness and sRGB, 0.4 for oklab a/b and chroma; `none` reads as 0.
     const num = (s: string | undefined, full = 1): number =>
       s === undefined || s === "none" ? 0 : s.endsWith("%") ? (parseFloat(s) / 100) * full : parseFloat(s);
     if (m[1] === "color") {
@@ -105,8 +84,7 @@ export function colorTools() {
       canvas = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
     }
     if (canvas) {
-      // A sentinel no real value parses to: if the assignment is refused the
-      // getter still reports it, and that is how "unparseable" is detected.
+      // A sentinel: if canvas refuses the value, fillStyle still reads back as this.
       canvas.fillStyle = "#010203";
       canvas.fillStyle = raw;
       const out = String(canvas.fillStyle);
@@ -148,11 +126,7 @@ export function colorTools() {
   const hex = (c: Rgba): string =>
     "#" + [c[0], c[1], c[2]].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
 
-  /**
-   * The colours a background-image contributes: the stops of a gradient, [] for
-   * no image, null for a bitmap (or a gradient this cannot read), which is
-   * opaque to the audit.
-   */
+  /** Gradient stop colours; [] for no image, null for a bitmap or a gradient it can't read. */
   const imageColors = (image: string): Rgba[] | null => {
     if (image === "none") return [];
     if (/url\(/.test(image) || !/gradient\(/.test(image)) return null;

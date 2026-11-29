@@ -1,15 +1,7 @@
-/* Options page.
- *
- * Standalone: this renders in an extension tab, not on the forum, so it cannot
- * borrow the `html[data-dfp]` token layer that the content script injects. The
- * handful of values it needs are declared here against the same ramp, and it
- * follows the OS colour scheme rather than DFP's own theme setting — an
- * extension page that ignores the system theme looks broken next to the browser
- * chrome around it. */
+/* Options page. An extension tab has no `html[data-dfp]` tokens, so it declares its own
+ * and follows the OS colour scheme. */
 
-/* The popup's segmented control, for the Appearance section. It reads the
- * variables listed at the top of that file, two of which this page did not
- * have until it did: --surface-3 and --r-sm, declared below on the same ramp. */
+/* The shared segmented control; it reads the variables listed in that file. */
 @import "../shared/segmented.css";
 
 :root {
@@ -68,27 +60,33 @@ body {
   color: var(--text-2);
 }
 
-/* Confirmation without a dialog: settings save on change, so the only thing
- * needed is proof it happened. */
-.opt__saved {
-  position: absolute;
-  inset-block-start: 4px;
-  inset-inline-end: 0;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--accent) 14%, transparent);
-  color: var(--accent);
-  font-size: 12px;
+/* Keep confirmation near the viewport even when changing the last group. */
+.opt__feedback {
+  position: fixed;
+  inset-block-end: 20px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  inline-size: max-content;
+  max-inline-size: min(42rem, calc(100% - 32px));
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 4px 24px #0002;
+  font-size: 13px;
+  z-index: 2;
   opacity: 0;
-  transform: translateY(-3px);
-  transition:
-    opacity 160ms ease,
-    transform 160ms ease;
+  pointer-events: none;
+  transition: opacity 160ms ease;
 }
 
-.opt__saved[data-on="1"] {
+.opt__feedback[data-visible="1"] {
   opacity: 1;
-  transform: none;
+}
+
+.opt__feedback[data-error="1"] {
+  color: var(--danger);
 }
 
 .opt__section {
@@ -110,14 +108,100 @@ body {
   font-size: 13px;
 }
 
-/* The Appearance section's rows of segmented controls. Capped well under the
- * page's 46rem: six theme buttons stretched across the full measure read as a
- * toolbar, and the popup they mirror is 312px wide. */
+/* Appearance rows, kept narrow: stretched, six theme buttons read as a toolbar. */
 .opt__controls {
   display: flex;
   flex-direction: column;
   gap: 14px;
   max-inline-size: 28rem;
+}
+
+.opt__search {
+  margin-block: 20px 28px;
+}
+
+.opt__search label {
+  display: block;
+  margin-block-end: 6px;
+  font-weight: 550;
+}
+
+.opt__search input {
+  inline-size: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.opt__search input::placeholder {
+  color: var(--text-3);
+}
+
+.opt__search .opt__note {
+  margin-block: 6px 0;
+}
+
+.opt__feature-group {
+  margin-block-end: 24px;
+}
+
+.opt__feature-group h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* A fieldset so the radios are announced as one group, minus the browser's frame. */
+.opt__fieldset {
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.opt__fieldset > legend,
+.opt__subhead {
+  margin: 0 0 10px;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.opt__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.opt__actions .opt__btn {
+  margin-block-start: 0;
+}
+
+.opt__btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.opt__btn:disabled:hover {
+  background: var(--surface);
+}
+
+.opt__empty {
+  padding: 18px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+
+.opt__empty p {
+  margin: 0;
+}
+
+.opt :is(input, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .mods {
@@ -193,6 +277,53 @@ body {
   font-size: 13px;
 }
 
+.mod__recovery {
+  margin: 0 16px 16px 44px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.mod__recovery p { margin: 0 0 6px; }
+.mod__recovery .opt__btn { margin-block-start: 4px; }
+
+.mod__options {
+  margin: 0 16px 16px 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-inline-size: 0;
+}
+
+.mod__options legend {
+  padding-inline: 6px;
+  margin-inline-start: 10px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.mod__options > .opt__note {
+  margin: 4px 12px;
+}
+
+.mod__options .mod__row {
+  padding: 10px 12px;
+}
+
+.mod__options:disabled .mod__row {
+  cursor: default;
+}
+
+.mod__options:disabled .mod__title {
+  color: var(--text-2);
+}
+
+.mod__options:disabled .mod__row:hover {
+  background: transparent;
+}
+
 .opt__btn {
   margin-block-start: 14px;
   padding: 7px 14px;
@@ -226,8 +357,7 @@ body {
   background: color-mix(in oklab, var(--danger) 10%, transparent);
 }
 
-/* Loading state. Settings come from chrome.storage, which is fast but not
- * synchronous — a blank page for one frame reads as broken. */
+/* Loading state: storage is async, and a blank first frame looks broken. */
 .skeleton-page {
   block-size: 320px;
   border-radius: var(--radius);
@@ -251,7 +381,7 @@ body {
   .skeleton-page {
     animation: none;
   }
-  .opt__saved,
+  .opt__feedback,
   .mod__row,
   .opt__btn {
     transition: none;

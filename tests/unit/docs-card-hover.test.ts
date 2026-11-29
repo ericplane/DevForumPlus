@@ -1,17 +1,7 @@
 import { targetLeft } from "../../src/isolated/docs-card";
 
-/**
- * Which `mouseout`/`focusout` events count as leaving a hover target.
- *
- * A multi-token deprecation mark holds child spans — `<span>,</span> Players
- * <span>.</span>` inside one `.dfp-dep` — and a pointer crossing it fires a
- * mouseout at every child edge. Treating each as a leave cleared the dwell
- * timer, and the card never opened until the pointer went out and came back.
- * `targetLeft` is the decision that was wrong: it takes the event's target and
- * relatedTarget and answers with the target left, or null for a move that
- * stayed inside one. The tree here is the smallest thing with a `closest`,
- * which is all the function reads.
- */
+/** Which `mouseout`/`focusout` events count as leaving a hover target.
+ * A mark's child spans fire mouseout at every edge; only a real exit is a leave. */
 
 let pass = 0;
 let fail = 0;
@@ -69,8 +59,7 @@ eq(left(null, mark), null, "no target");
 eq(left(code, null), null, "plain code out of the window");
 
 console.log("\n── the crossing that used to lose the card ────────────────────────");
-/* Left to right across the mark: enter `,`, cross to text, cross to `.`, out.
- * The three mouseouts inside 220 ms are the trace; only the last is a leave. */
+/* Left to right across the mark; of its mouseouts, only the last is a leave. */
 const crossing = [
   [comma, mark],
   [mark, dot],

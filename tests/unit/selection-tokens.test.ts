@@ -2,22 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/**
- * The `::selection` pair, checked on the hex that ships.
- *
- * build-tokens.ts asserts these floors at generation time, so this is not a
- * second opinion on the maths — it is a guard on the wiring. The bug this
- * replaced was `::selection` pointed at `--dfp-accent-soft`, a chip tint that
- * measured 0.040Δ from the light theme's surfaces, and it shipped for as long
- * as it did because no check named the pair and nothing read base.css back.
- * So: every theme block in tokens.generated.css carries both tokens, the
- * shipped hex clears the generator's floors, the highlight moves toward the
- * viewer on both polarities, and base.css actually consumes the pair.
- *
- * The colour functions are the generator's formulas, restated. If they ever
- * disagree, the generator is the one that is wrong — it is the one whose
- * numbers are printed in CI.
- */
+/** The `::selection` token pair: present in every theme, legible, and used by base.css. */
 
 let pass = 0;
 let fail = 0;
@@ -93,7 +78,7 @@ for (const m of generated.matchAll(/data-dfp-theme="([^"]+)"\]\s*\{([^}]*)\}/g))
 }
 
 console.log("── theme blocks ──────────────────────────────────────────────────");
-check(blocks.length === 6, `six theme blocks parsed (dark, dim, black, light, off ×2)  →  ${blocks.length}`);
+check(blocks.length === 7, `seven theme blocks parsed (dark, dim, black, light, roblox, off ×2)  →  ${blocks.length}`);
 
 for (const block of blocks) {
   console.log(`── ${block.name} ──`);
@@ -109,9 +94,7 @@ for (const block of blocks) {
   // The same floors the generator asserts; 0.13 is its "perceptible highlight".
   atLeast(distance(bg, s1), 0.13, "selection-bg vs surface-1 (perceptual)");
   atLeast(distance(bg, s2), 0.13, "selection-bg vs surface-2 (perceptual)");
-  // A highlight moves toward the viewer: lighter than the surface on a dark
-  // theme, darker than it on light. The old accent-soft tint failed this on
-  // light, where it was a near-white sitting on white.
+  // A highlight moves toward the viewer: lighter than the surface on dark, darker on light.
   const toward = block.scheme === "dark" ? oklab(bg).L > oklab(s2).L : oklab(bg).L < oklab(s1).L;
   check(toward, `highlight moves toward the viewer on a ${block.scheme} scheme`);
 }

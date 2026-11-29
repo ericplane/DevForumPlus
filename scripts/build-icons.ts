@@ -1,20 +1,5 @@
-/**
- * Generate the extension icons.
- *
- * They are drawn here rather than committed as binaries for the same reason the
- * colour tokens are: the accent is derived from one seed, and an icon pasted in
- * from a design tool drifts from it the first time that seed moves. This reads
- * the same `--dfp-accent` seed the theme does.
- *
- * PNG is written by hand — a 4-channel raw buffer, one filter byte per row,
- * deflated, wrapped in IHDR/IDAT/IEND. That is a few dozen lines and avoids a
- * native image dependency in a repo whose only runtime deps are Preact.
- *
- * Everything is drawn at 4x and box-filtered down, which is what keeps the
- * 16px icon's curves from turning into stairs.
- *
- * Run: npm run icons
- */
+// Draws the extension icons from the theme's accent seed, at 4x then box-filtered down.
+// The PNG is written by hand to avoid a native image dependency. Run: npm run icons
 
 import { deflateSync } from "node:zlib";
 import { writeFileSync, mkdirSync } from "node:fs";
@@ -29,9 +14,7 @@ const SS = 4; // supersample factor
 
 type RGBA = [number, number, number, number];
 
-/* Sampled from the live forum and used as the theme's accent seed — see
- * SEEDS.accent in build-tokens.ts. Kept in sync by hand deliberately: this is
- * the one place a *brand* colour is wanted rather than a contrast-tuned step. */
+// SEEDS.accent in build-tokens.ts, synced by hand: the raw brand colour, not a tuned step.
 const ACCENT: RGBA = [0x2b, 0xb1, 0xff, 255];
 const INK: RGBA = [0x0c, 0x0e, 0x14, 255];
 
@@ -61,7 +44,7 @@ function sdRoundRect(
   return Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - r;
 }
 
-/** Distance to a thick line segment — the chevron is two of these. */
+/** Distance to a line segment; the chevron is two of these. */
 function sdSegment(
   px: number,
   py: number,
@@ -78,14 +61,7 @@ function sdSegment(
   return Math.hypot(wx - vx * t, wy - vy * t);
 }
 
-/**
- * The mark: an accent rounded-square with a dark chevron.
- *
- * A chevron rather than a letter. At 16px — the size that actually appears in
- * the toolbar — glyphs turn to mud, and this has to read as *something* at that
- * size before it has to look clever at 128. A `>` also says "code" without
- * spelling anything, which is what the extension is about.
- */
+/** The mark: a dark chevron on an accent rounded square, which still reads at 16px. */
 function draw(size: number): Buffer {
   const n = size * SS;
   const buf = Buffer.alloc(n * n * 4);

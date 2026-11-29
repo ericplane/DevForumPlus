@@ -1,23 +1,6 @@
 import type { Diagnostics } from "./bridge/protocol";
 
-/**
- * The `?dfp-perf=1` overlay.
- *
- * PLAN.md §4.1 sets budgets and §4.6 promises they are enforced rather than
- * asserted. This is the live half of that: a readout on the real forum of what
- * the page and each module actually cost, so nothing in the README has to be
- * taken on trust. The static half — bytes — is scripts/check-bundle.ts, run
- * after every build.
- *
- * It lives in the isolated world because that is where DFP-rendered UI belongs,
- * and it can afford to: `performance` is per-document, and content scripts
- * share the page's document, so every metric here is read first-hand. Only the
- * module records come over the bridge, because those are produced in the main
- * world.
- *
- * Everything renders into a shadow root with `all: initial`, so the overlay
- * cannot inherit forum styles and cannot leak into them.
- */
+// The `?dfp-perf=1` overlay: what the page and each module cost, live on the forum.
 
 interface Vitals {
   ttfb: number | null;
@@ -29,8 +12,7 @@ interface Vitals {
 
 const vitals: Vitals = { ttfb: null, fcp: null, lcp: null, cls: 0, longTasks: 0 };
 
-/** Observers must start before the metrics they watch, so this runs at
- *  document_start regardless of whether the overlay is shown. */
+/** Call at document_start, overlay or not, so the observers start before the metrics. */
 export function startVitals(): void {
   try {
     const nav = performance.getEntriesByType("navigation")[0] as
@@ -52,7 +34,7 @@ export function startVitals(): void {
 
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) {
-        // Shifts the user caused by interacting are not layout instability.
+        // Shifts right after user input don't count.
         const shift = e as PerformanceEntry & { value: number; hadRecentInput: boolean };
         if (!shift.hadRecentInput) vitals.cls += shift.value;
       }
@@ -62,7 +44,7 @@ export function startVitals(): void {
       vitals.longTasks += list.getEntries().length;
     }).observe({ type: "longtask", buffered: true });
   } catch {
-    // An unsupported entry type must not stop the rest from being collected.
+    // An unsupported entry type is not fatal.
   }
 }
 
@@ -75,25 +57,11 @@ function verdict(actual: number, budget: number): "ok" | "warn" | "bad" {
 }
 
 function render(root: ShadowRoot, diag: Diagnostics | null): void {
-  /* No budget table of its own. Each module declares `budgetMs` and its record
-   * carries it over the bridge, so the rows below grade what the registry
-   * grades. The byte budgets that used to live here (`cssGzipKB`,
-   * `contentScriptKB`) were checked against resource-timing entries for
-   * `chrome-extension://`; content scripts are injected, not fetched, so that
-   * row read "0 KB" — a pass — on every load, and Firefox is `moz-extension://`
-   * besides. They moved to scripts/check-bundle.ts, where the build can fail on
-   * them. §4.1's memory budget is a delta against a page without DFP, which a
-   * script inside the page cannot measure, so the JS heap row is a readout, not
-   * a verdict. */
+  // No byte budgets here: content scripts aren't fetched, so resource timing can't see them.
   const subresources = performance.getEntriesByType("resource").length;
   const mem = (performance as { memory?: { usedJSHeapSize: number } }).memory;
 
-  /* Graded on `workMs`, the main-thread time charged to the module this route
-   * — the same number the registry strikes on. The overlay used to grade
-   * `installMs` against a 4ms budget, and every install is a ~0ms registration
-   * (registry.ts), so every module was "ok" whatever it cost. "Slowest module"
-   * came from the `dfp:install:*` performance measures for the same reason and
-   * meant as little. */
+  // Graded on `workMs`, the same number the registry strikes on.
   const installed = (diag?.modules ?? []).filter((m) => m.status === "installed");
   const slowest = installed.reduce<(typeof installed)[number] | undefined>(
     (a, b) => (b.workMs > (a?.workMs ?? -1) ? b : a),
@@ -104,13 +72,13 @@ function render(root: ShadowRoot, diag: Diagnostics | null): void {
     .map((m) => {
       const state =
         m.status === "installed"
-          ? verdict(m.workMs, m.budgetMs)
+          ? verdict(m.budgetWorkMs ?? m.workMs, m.budgetMs)
           : m.status === "failed" || m.status === "auto-disabled"
             ? "bad"
             : undefined;
       const value =
         m.status === "installed"
-          ? `${m.workMs.toFixed(1)} / ${m.budgetMs} ms${m.strikes > 0 ? ` · ${m.strikes}/3` : ""}`
+          ? `${(m.budgetWorkMs ?? m.workMs).toFixed(1)} / ${m.budgetMs} ms${m.budgetWindowMs ? ` · peak ${m.budgetWindowMs / 1000}s` : ""}${m.strikes > 0 ? ` · ${m.strikes}/3` : ""}`
           : m.status;
       return row(m.id, value, state);
     })
@@ -149,43 +117,59 @@ export function mountPerfOverlay(getDiagnostics: () => Diagnostics | null): void
   host.id = "dfp-perf-overlay";
   const root = host.attachShadow({ mode: "closed" });
 
+  // Styled as a Creator Hub popover in DFP tokens, with dark-theme fallbacks.
+  // The fill stays surface-2, the only surface build-tokens.ts checks the verdict colours on.
   root.innerHTML = `
     <style>
       :host { all: initial; }
       .panel {
         position: fixed; inset-block-start: 12px; inset-inline-end: 12px; z-index: 2147483647;
-        inline-size: 260px; max-block-size: 82vh; overflow: auto;
-        font: 11px/1.45 ui-monospace, "SF Mono", Menlo, monospace;
-        background: #14171c; color: #eff4fc;
-        border: 1px solid #40444a; border-radius: 10px;
-        box-shadow: 0 8px 32px rgb(0 0 0 / .5);
+        inline-size: 280px; max-block-size: 82vh; overflow: auto;
+        font-family: var(--dfp-font, BuilderSans, "Builder Sans", system-ui, sans-serif);
+        font-size: 12px; line-height: 1.4;
+        background: var(--dfp-surface-2, #1c1f25); color: var(--dfp-text, #eff4fc);
+        border: 1px solid var(--dfp-stroke-default, var(--dfp-border, #2b2e34));
+        border-radius: 8px;
+        box-shadow: 0 6px 20px rgb(0 0 0 / 0.16), 0 4px 16px rgb(0 0 0 / 0.12);
       }
       .bar {
-        display: flex; align-items: center; justify-content: space-between;
-        padding: 8px 10px; border-bottom: 1px solid #2b2e34;
-        position: sticky; inset-block-start: 0; background: #14171c;
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 8px 8px 8px 12px;
+        border-bottom: 1px solid var(--dfp-stroke-default, var(--dfp-border, #2b2e34));
+        position: sticky; inset-block-start: 0; background: inherit;
       }
-      .title { font-weight: 700; letter-spacing: .04em; }
+      .title { font-size: 14px; font-weight: 700; }
       button {
-        all: unset; cursor: pointer; color: #868a91; padding: 0 4px; border-radius: 4px;
+        all: unset; box-sizing: border-box; cursor: pointer;
+        display: grid; place-items: center; flex: none;
+        inline-size: 24px; block-size: 24px; border-radius: 50%;
+        color: var(--dfp-text-2, #b4b8c0);
       }
-      button:hover { color: #eff4fc; background: #25282e; }
-      .body { padding: 4px 10px 10px; }
-      .grp { margin-block-start: 8px; }
-      .h {
-        color: #868a91; text-transform: uppercase; letter-spacing: .06em;
-        font-size: 9px; margin-block-end: 3px;
+      button:hover {
+        color: var(--dfp-text, #eff4fc);
+        background: var(--dfp-shift-200, color-mix(in oklab, var(--dfp-text, #eff4fc) 8%, transparent));
       }
-      .row { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; }
-      .k { color: #b4b8c0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      button:focus-visible { outline: 2px solid var(--dfp-accent, #37b3ff); outline-offset: 2px; }
+      .body { padding: 0 12px 12px; }
+      .grp { margin-block-start: 12px; }
+      .h { font-weight: 700; margin-block-end: 4px; }
+      .row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+      .k { color: var(--dfp-text-2, #b4b8c0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .v { font-variant-numeric: tabular-nums; flex: 0 0 auto; }
-      .v.ok { color: #1ac972; }
-      .v.warn { color: #e19900; }
-      .v.bad { color: #ff7b72; }
-      .note { color: #868a91; margin-block-start: 10px; font-size: 9px; line-height: 1.4; }
+      .v.ok { color: var(--dfp-success, #1ac972); }
+      .v.warn { color: var(--dfp-warning, #e19900); }
+      .v.bad { color: var(--dfp-danger, #ff7b72); }
+      .note { color: var(--dfp-text-3, #8e9299); margin-block-start: 12px; }
     </style>
     <div class="panel">
-      <div class="bar"><span class="title">DFP PERF</span><button title="Close">✕</button></div>
+      <div class="bar">
+        <span class="title">DFP performance</span>
+        <button title="Close" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+          </svg>
+        </button>
+      </div>
       <div class="body"></div>
     </div>
   `;

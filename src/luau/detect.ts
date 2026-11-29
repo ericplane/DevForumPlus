@@ -7,49 +7,23 @@ import {
   DOC_NAMESPACES,
 } from "./docs-names.generated";
 
-/**
- * Find deprecated API usage in a Luau snippet.
- *
- * Everything here works on the token stream, never on raw text, because the
- * whole value of the feature is not crying wolf. `wait` inside a comment,
- * inside a string, or as someone's own table key is not a finding, and a regex
- * cannot tell the difference.
- *
- * Presentation is advisory by design (see the module that renders these): a
- * mark and an explanation, never a blocking overlay on someone else's post.
- */
+// Finds deprecated API use in Luau, from tokens so comments and strings never match.
 
 export interface Finding {
   /** Character offsets into the original source. */
   start: number;
   end: number;
-  /** The text that was matched, e.g. "wait" or "BodyVelocity". */
   text: string;
   kind: "global" | "member" | "class" | "pattern";
   entry: ApiEntry;
 }
 
-/**
- * Kinds that can spell an API name.
- *
- * `legacy` is here because it was carved out of `builtin`, and this predicate is
- * the reason it could be: the scanner below is keyed off token kind in a dozen
- * places, so a new kind that any one of them forgot would have silently stopped
- * every finding on `wait`, `spawn` and `tick` — the most common findings there
- * are — with nothing failing loudly. Ask this, never `kind === "ident"`.
- */
+/** Kinds that can spell an API name. Use this, never `kind === "ident"`. */
 function isName(t: Token): boolean {
   return t.kind === "ident" || t.kind === "builtin" || t.kind === "legacy";
 }
 
-/**
- * Kinds that can spell a name the *author* chose: a local, a parameter, a method.
- *
- * Deliberately excludes `builtin`, which is how `local print = …` has always
- * been left alone here. `legacy` belongs: `loadstring` and `ypcall` were plain
- * idents before they got their own kind, and someone's own `function t:wait()`
- * is still their own.
- */
+/** Kinds for names the author chose; not `builtin`, so `local print = …` is left alone. */
 function isPlainName(t: Token): boolean {
   return t.kind === "ident" || t.kind === "legacy";
 }
@@ -72,16 +46,7 @@ function nextSigIdx(tokens: Token[], from: number): number {
   return -1;
 }
 
-/**
- * These return indices rather than tokens on purpose.
- *
- * The token-returning versions forced every caller that needed to keep walking
- * to find its way back with `tokens.indexOf(…)`, and there were eighteen of
- * those between here and the renderer: a 3,263-token block spent 7.44M
- * comparisons inside them, 70% of it in `isDefinitionSite` alone. Indices took a
- * 1,247-line block from 30.4ms to 6.7ms. Nothing below may reintroduce an
- * `indexOf` on this path.
- */
+// The helpers above return indices: a `tokens.indexOf` on this path is far too slow.
 
 /** Strip one layer of quotes from a string token. */
 function stringValue(token: Token): string {
@@ -92,10 +57,7 @@ function stringValue(token: Token): string {
   return v;
 }
 
-/**
- * Globals whose class is fixed by the engine, so no inference is needed.
- * `game.Workspace` and the bare `workspace` are the same object.
- */
+/** Globals whose class the engine fixes, so no inference is needed. */
 export const GLOBAL_TYPES: Record<string, string> = {
   game: "DataModel",
   workspace: "Workspace",
@@ -103,20 +65,8 @@ export const GLOBAL_TYPES: Record<string, string> = {
   script: "Script",
 };
 
-/**
- * Functions whose string argument IS the class of what they return.
- *
- * Exact only. The engine resolves each of these by class, so the argument is a
- * type and there is nothing else it could be.
- *
- * `FindFirstChild("Humanoid")` and `WaitForChild("Humanoid")` are deliberately
- * NOT here. They resolve by *name*: the argument is whatever the author called
- * the instance, and a part named "Humanoid" is a part. Typing from them links
- * roughly-usually-correctly, which is the worst thing an annotation like this
- * can be — a reader cannot tell the confident links from the lucky ones, so the
- * confident ones stop being worth anything. If it is not provable, it does not
- * get underlined.
- */
+/** Calls whose string argument is the class they return. `FindFirstChild` and
+ * `WaitForChild` are left out on purpose: they match by name, not class. */
 const CLASS_TYPED_CALLS = new Set([
   "FindFirstChildOfClass",
   "FindFirstChildWhichIsA",
@@ -127,30 +77,7 @@ const CLASS_TYPED_CALLS = new Set([
 /** Statement keywords that end the right-hand side we are willing to scan. */
 const STOPS = new Set(["local", "if", "then", "end", "return", "while", "for", "function", "do"]);
 
-/**
- * Guess the class of each local, so a member can be checked against the class
- * that actually declares it rather than against every class at once.
- *
- * Deliberately shallow, but no longer as shallow as two shapes. It resolves:
- *
- *     local part = Instance.new("Part")
- *     local rs   = game:GetService("RunService")
- *     local hum  = char:FindFirstChildOfClass("Humanoid")
- *     local hum: Humanoid = …                             -- the author said so
- *
- * The chained form matters more than it looks: the earlier version only checked
- * the token immediately after `=`, so `otherpart.Parent:FindFirstChild("X")`
- * — a receiver reached through one hop, which is most real code — resolved to
- * nothing at all, and every member on that local stayed unlinked.
- *
- * It still does not follow `.Parent`, plain function returns, or table fields.
- * A receiver it cannot resolve yields no dump-derived finding — that is the
- * point. Guessing wrong here means underlining correct code in someone else's
- * post, which costs more than the finding was worth.
- *
- * Everything returned here is validated by the caller against the real docs
- * name sets, so an unknown or misspelled class simply never links.
- */
+/** Guesses each local's class from provable shapes; anything unsure gets no type. */
 export function inferLocalTypes(tokens: Token[]): Map<string, string> {
   const types = new Map<string, string>();
 
@@ -162,9 +89,7 @@ export function inferLocalTypes(tokens: Token[]): Map<string, string> {
     if (nameIdx < 0 || !isPlainName(tokens[nameIdx]!)) continue;
     const name = tokens[nameIdx]!;
 
-    /* `local hum: Humanoid = …`. An annotation outranks anything inferred from
-     * the right-hand side, because the author stated it outright. Told apart
-     * from `local x = a:b()` by the colon sitting directly after the name. */
+    // `local hum: Humanoid`: the author's annotation wins over inference.
     const colonIdx = nextSigIdx(tokens, nameIdx + 1);
     if (colonIdx >= 0 && tokens[colonIdx]!.value === ":") {
       const annIdx = nextSigIdx(tokens, colonIdx + 1);
@@ -177,13 +102,7 @@ export function inferLocalTypes(tokens: Token[]): Map<string, string> {
     const eqIdx = nextSigIdx(tokens, nameIdx + 1);
     if (eqIdx < 0 || tokens[eqIdx]!.value !== "=") continue;
 
-    /* Walk the right-hand side for `<.|:> <fn> ( "<string>"`, rather than only
-     * looking immediately after `=`. That is what lets a receiver reached
-     * through a hop resolve — `otherpart.Parent:FindFirstChild("Humanoid")` —
-     * where before only a call sitting flush against `=` was ever seen.
-     *
-     * Bounded by the next statement keyword so this never runs away down the
-     * file, and by a token budget for pathological one-liners. */
+    // Scan the right side for `.fn("X")` or `:fn("X")`, up to the next statement keyword.
     let j = eqIdx + 1;
     let budget = 24;
     while (budget-- > 0) {
@@ -221,13 +140,7 @@ export function inferLocalTypes(tokens: Token[]): Map<string, string> {
     }
   }
 
-  /* Second phase: propagate through member chains and event handlers.
-   *
-   * Run to a fixed point rather than once, because these feed each other — a
-   * service resolves a local, the local's property resolves another local, and
-   * a handler bound off that one names its parameter. Three passes covers the
-   * depth real forum snippets reach; the loop exits early once nothing changed,
-   * so the common case costs one extra walk. */
+  // Chains and event handlers feed each other, so repeat until stable (at most 3 passes).
   for (let pass = 0; pass < 3; pass++) {
     const before = types.size;
 
@@ -242,8 +155,7 @@ export function inferLocalTypes(tokens: Token[]): Map<string, string> {
       if (headIdx < 0) continue;
 
       const chain = chainType(tokens, headIdx, types);
-      // Only when the chain actually stepped through a member — a bare
-      // `local a = b` alias is not what this is for.
+      // Only when the chain stepped through a member, not a bare `local a = b` alias.
       if (chain && chain.end > headIdx) types.set(tokens[nameIdx]!.value, chain.type);
     }
 
@@ -255,17 +167,7 @@ export function inferLocalTypes(tokens: Token[]): Map<string, string> {
   return types;
 }
 
-/**
- * The type of a dotted chain starting at token `i`, e.g. `localPlayer.Character`.
- *
- * Walks one hop at a time through the generated member table, so every step is
- * a fact Roblox published rather than a guess. Stops at the first hop it cannot
- * prove, which is what keeps `folder.MyThing` — someone's own child, named
- * whatever they liked — from resolving to anything.
- *
- * Returns the type and the index of the last token consumed, so a caller can
- * tell how much of the expression was accounted for.
- */
+/** Type of a dotted chain like `player.Character`; stops at the first unprovable hop. */
 function chainType(
   tokens: Token[],
   i: number,
@@ -297,12 +199,7 @@ function chainType(
   return { type: current, end };
 }
 
-/**
- * The index of the bracket matching the closer at `closeIdx`, or -1.
- *
- * String tokens are skipped so a `")"` inside a literal cannot unbalance the
- * count.
- */
+/** Index of the bracket matching the closer at `closeIdx`, or -1. */
 function matchingOpen(tokens: Token[], closeIdx: number): number {
   const close = tokens[closeIdx]?.value;
   if (close !== ")" && close !== "]" && close !== "}") return -1;
@@ -320,19 +217,7 @@ function matchingOpen(tokens: Token[], closeIdx: number): number {
   return -1;
 }
 
-/**
- * The type of the expression sitting immediately before the `.`/`:` at `sepIdx`.
- *
- * Two shapes, because those are the two that appear:
- *
- *     userInputService.InputBegan          -- a named local or global
- *     game:GetService("UserInputService")  -- an inline call, used directly
- *          .InputBegan
- *
- * The second is extremely common in forum snippets, where people paste a single
- * statement rather than a script with its services hoisted. Without it the whole
- * chain after the closing paren resolved to nothing.
- */
+/** Type of the name or `GetService("X")`-style call before the `.`/`:` at `sepIdx`. */
 export function exprTypeBefore(
   tokens: Token[],
   sepIdx: number,
@@ -367,17 +252,7 @@ export function exprTypeBefore(
   return undefined;
 }
 
-/**
- * Bind callback parameters from the event they are connected to.
- *
- * `uis.InputBegan:Connect(function(input, gameProcessedEvent)` declares, in
- * Roblox's own data, that the first parameter is an `InputObject`. That is the
- * difference between `input.KeyCode` linking and staying grey, and it is the
- * single most common shape in forum code after `GetService`.
- *
- * Only `Connect`, `Once` and `ConnectParallel` — the three that take a handler
- * whose parameters the event defines. `Wait` returns them instead.
- */
+/** Calls whose handler gets the event's parameters; `Wait` returns them instead. */
 const CONNECTORS = new Set(["Connect", "Once", "ConnectParallel"]);
 
 function bindEventParams(tokens: Token[], types: Map<string, string>): void {
@@ -442,13 +317,7 @@ const LIST_EDGE = new Set([
   "until", "local", "for", "in",
 ]);
 
-/**
- * The innermost bracket left open before `i`, or -1.
- *
- * Bounded: a runaway backward scan on a 3,000-token block is the cost this whole
- * file was just rewritten to avoid, and "no enclosing list" is the answer that
- * fails safe — it means an identifier stays a value.
- */
+/** Innermost bracket left open before `i`, or -1 (bounded; -1 keeps a name a value). */
 function enclosingOpener(tokens: Token[], i: number): number {
   let depth = 0;
   let budget = 200;
@@ -465,14 +334,8 @@ function enclosingOpener(tokens: Token[], i: number): number {
   return -1;
 }
 
-/**
- * The `<` opening the generic list that contains `i`, or -1.
- *
- * `<` is also less-than, so this only steps over tokens that can appear inside a
- * type list and gives up the moment it sees anything else. `f(a, b)` bails at
- * the `(` after two steps, which is the point: a wrong answer here paints an
- * ordinary expression as a type.
- */
+/** The `<` opening the generic list that contains `i`, or -1.
+ * `<` is also less-than, so it gives up at the first token a type list can't hold. */
 function openGenericBefore(tokens: Token[], i: number): number {
   let depth = 0;
   let seen = 0;
@@ -503,13 +366,13 @@ function opensParamList(tokens: Token[], k: number): boolean {
   const p = prevSigIdx(tokens, k);
   if (p < 0) return false;
   const t = tokens[p]!;
-  // `function(x: T)` — anonymous.
+  // Anonymous: `function(x: T)`.
   if (t.kind === "keyword" && t.value === "function") return true;
   // `function f(x: T)`, `function M:update(x: T)`.
   return isName(t) && isFunctionNameSite(tokens, p);
 }
 
-/** Does the `<` at `k` open a generic list — `type Map<K, V>`, `Array<string>`? */
+/** Does the `<` at `k` open a generic list, as in `type Map<K, V>` or `Array<string>`? */
 function opensGeneric(tokens: Token[], k: number, depth: number): boolean {
   const nameIdx = prevSigIdx(tokens, k);
   if (nameIdx < 0 || !isName(tokens[nameIdx]!)) return false;
@@ -521,17 +384,12 @@ function opensGeneric(tokens: Token[], k: number, depth: number): boolean {
   return isTypePositionAt(tokens, nameIdx, declIdx, depth + 1);
 }
 
-/**
- * Is the token at `k` the start of the right-hand side of `type X = …`?
- *
- * Everything right of that `=` is a type, however it is spelled — a table, a
- * function type, a union, a bare name.
- */
+/** Is `k` the start of the right side of `type X = …`? Everything there is a type. */
 function afterTypeAlias(tokens: Token[], k: number): boolean {
   const eq = prevSigIdx(tokens, k);
   if (eq < 0 || tokens[eq]!.value !== "=" || tokens[eq]!.kind !== "operator") return false;
   let n = prevSigIdx(tokens, eq);
-  // `type Map<K, V> = …` — step back over the generic list to reach the name.
+  // `type Map<K, V> = …`: step back over the generic list to the name.
   if (n >= 0 && tokens[n]!.value === ">") {
     const open = openGenericBefore(tokens, n);
     n = open >= 0 ? prevSigIdx(tokens, open) : -1;
@@ -541,31 +399,14 @@ function afterTypeAlias(tokens: Token[], k: number): boolean {
   return kw >= 0 && tokens[kw]!.kind === "keyword" && tokens[kw]!.value === "type";
 }
 
-/**
- * Does the `{` at `k` open a table *type* rather than a table constructor?
- *
- * `{ x: number }` and `{ f(), obj:Method() }` are told apart by what stands in
- * front of the brace, never by what is inside it.
- */
+/** Does the `{` at `k` open a table type? The token before it decides. */
 function opensTypeTable(tokens: Token[], k: number, depth: number): boolean {
   if (tokens[k]?.value !== "{") return false;
   return isTypePositionAt(tokens, k, prevSigIdx(tokens, k), depth + 1);
 }
 
-/**
- * Is the `:` at `colonIdx` an annotation rather than a method call?
- *
- * This is the one genuinely ambiguous character in Luau's surface syntax, and
- * getting it wrong is expensive in both directions: `obj:GetName()` read as an
- * annotation loses the method colour and the docs link, and `x: number` read as
- * a call paints the type in the gold reserved for `:Connect`.
- *
- * The answer is never the colon itself, always the *declarator* — the token in
- * front of whatever the colon is attached to. `local x`, a parameter list's `(`
- * or `,`, and a table type's `{` or `;` all declare; the same `(` and `,` inside
- * a *call* do not, which is why each one is checked against what actually opened
- * the list rather than accepted on sight.
- */
+/** Is the `:` at `colonIdx` an annotation rather than a method call?
+ * The declarator before the name decides, checked against what opened its list. */
 export function isAnnotationColon(tokens: Token[], colonIdx: number, depth = 0): boolean {
   if (tokens[colonIdx]?.value !== ":") return false;
   if (depth > 4) return false;
@@ -573,10 +414,7 @@ export function isAnnotationColon(tokens: Token[], colonIdx: number, depth = 0):
   if (p < 0) return false;
   const prev = tokens[p]!;
 
-  /* `function f(a: number): boolean` — a return type, where there is no name in
-   * front of the colon at all. The `)` has to be the one closing a parameter
-   * list: `game:GetService("X"):FindFirstChild(…)` puts a `)` here too, and that
-   * is a method call on a call result. */
+  // A return type, `function f(a): T`: the `)` must close a parameter list, not a call.
   if (prev.value === ")") {
     const open = matchingOpen(tokens, p);
     return open >= 0 && opensParamList(tokens, open);
@@ -600,10 +438,7 @@ export function isAnnotationColon(tokens: Token[], colonIdx: number, depth = 0):
   return false;
 }
 
-/**
- * A `(` whose contents can carry annotations: a real parameter list, or the
- * parameter list of a function *type* — `type Handler = (msg: string) -> ()`.
- */
+/** A `(` that can hold annotations: a parameter list or a function type's parameters. */
 function opensTypeParens(tokens: Token[], k: number, depth: number): boolean {
   return (
     opensParamList(tokens, k) ||
@@ -611,20 +446,7 @@ function opensTypeParens(tokens: Token[], k: number, depth: number): boolean {
   );
 }
 
-/**
- * Is the identifier at `i` naming a type rather than a value?
- *
- * Every annotation in one signature has to agree, because the failure was not
- * "one token is the wrong colour". On
- *
- *     local function f(a: number, b: string): boolean
- *
- * `number` came out unstyled, `string` in builtin blue and `boolean` in the gold
- * reserved for `:Connect` — three annotations reading as three different kinds
- * of thing — and `type Point = { x: number, y: number }` gave two identical
- * fields two different colours, because the comma arm happened to rescue every
- * field but the first.
- */
+/** Is the identifier at `i` naming a type rather than a value? */
 export function isTypePosition(tokens: Token[], i: number, prevIdx: number): boolean {
   return isTypePositionAt(tokens, i, prevIdx, 0);
 }
@@ -633,42 +455,32 @@ function isTypePositionAt(tokens: Token[], i: number, prevIdx: number, depth: nu
   if (prevIdx < 0 || depth > 4) return false;
   const prev = tokens[prevIdx]!;
 
-  // `x :: T` and `(…) -> T` — unambiguous.
+  // `x :: T` and `(…) -> T` are always types.
   if (prev.kind === "operator" && (prev.value === "::" || prev.value === "->")) return true;
 
-  // `type Point = …` — the name being declared. The tokenizer only calls `type`
-  // a keyword where it declares, so `type(v)` never reaches this.
+  // The name in `type Point = …`; `type(v)` is never tokenized as a keyword.
   if (prev.kind === "keyword" && prev.value === "type") return true;
 
-  // `T | U`, `T & U` — an arm is a type when the arm before it is one. (Neither
-  // character is a binary operator in Luau expressions, so nothing else reaches
-  // here.)
+  // `T | U`, `T & U`: an arm is a type when the arm before it is one.
   if (prev.kind === "operator" && (prev.value === "|" || prev.value === "&")) {
     const arm = prevSigIdx(tokens, prevIdx);
     if (arm < 0 || !isName(tokens[arm]!)) return false;
     return isTypePositionAt(tokens, arm, prevSigIdx(tokens, arm), depth + 1);
   }
 
-  // `Array<string>`, `type Map<K, V>` — inside a generic argument list.
+  // Inside a generic list: `Array<string>`, `type Map<K, V>`.
   if (prev.value === "<" || prev.value === ",") {
     const open = prev.value === "<" ? prevIdx : openGenericBefore(tokens, i);
     if (open >= 0 && opensGeneric(tokens, open, depth)) return true;
   }
 
-  // `type Handler = (msg: string) -> ()` — the whole right-hand side is a type.
+  // The whole right side of `type X = …` is a type.
   if (prev.value === "=" && afterTypeAlias(tokens, i)) return true;
 
   return prev.value === ":" && isAnnotationColon(tokens, prevIdx, depth);
 }
 
-/**
- * Is the member at `i` being *defined* rather than called?
- *
- * `function ragdoll:destroy()` is somebody writing their own method that happens
- * to share a name with a legacy alias. Marking it deprecated tells them their
- * own API is wrong. Walks back through any dotted path — `function a.b.c:m()` —
- * to see whether the chain starts at `function`.
- */
+/** Is the member at `i` being defined (`function a.b:m()`) rather than called? */
 export function isDefinitionSite(tokens: Token[], i: number): boolean {
   let cursor = i;
   // Alternate <ident> <. or :> going left, up to a few segments.
@@ -689,27 +501,11 @@ export function isDefinitionSite(tokens: Token[], i: number): boolean {
   return false;
 }
 
-/**
- * Is the token at `i` the *name* in a function declaration, in any of its forms?
- *
- * `local function step()`, `function foo()`, `function M.init()` and
- * `function M:update()` produced no class, no class, a field colour and a method
- * colour — four spellings of one thing, wearing three different colours, and a
- * definition byte-identical to every one of its call sites.
- *
- * It also decides where a docs link must *not* go. On `local Sound = {}` /
- * `function Sound:Play()`, the member resolver produced `Sound.Play`, which the
- * isolated world confirms against the real member index and turns into a live
- * link to the engine's `Sound.Play` — someone else's method, on someone else's
- * class. 53 of the 647 documented class names are ordinary module names.
- */
+/** Is the token at `i` a function declaration's name? Such names get no docs link. */
 export function isFunctionNameSite(tokens: Token[], i: number): boolean {
   const t = tokens[i];
   if (!t || !isName(t)) return false;
-  /* The declared name is the last hop of the chain: in `function M.init()` the
-   * `M` is an ordinary table reference and keeps the colour it wears at every
-   * other mention of it. Luau always parenthesises a declaration, so the `(` —
-   * or a generic list — is what ends the chain. */
+  // The declared name is the chain's last hop; a declaration always has `(` or `<` next.
   const nxt = nextSigIdx(tokens, i + 1);
   if (nxt < 0) return false;
   const nv = tokens[nxt]!.value;
@@ -719,17 +515,7 @@ export function isFunctionNameSite(tokens: Token[], i: number): boolean {
   return isDefinitionSite(tokens, i);
 }
 
-/**
- * Every name the snippet introduces for itself: locals, parameters, loop
- * variables and the names of the functions it declares.
- *
- * A name is not a class just because it is spelled like one. `local Sound = {}`,
- * `local Model = …`, `for _, Tool in pairs(…)` — Player, Sound, Camera, Model,
- * Tool and Frame are all real Roblox classes *and* the names people give their
- * own modules, and linking those to create.roblox.com is the "lying affordance"
- * the renderer's own contract forbids. Where the class was actually inferred the
- * caller uses the inference; this set is only ever a veto on spelling.
- */
+/** Names the snippet declares, so `local Sound = {}` never links to the `Sound` class. */
 export function declaredNames(tokens: Token[]): Set<string> {
   const names = new Set<string>();
 
@@ -739,13 +525,11 @@ export function declaredNames(tokens: Token[]): Set<string> {
 
     if (t.value === "local" || t.value === "for") {
       let j = nextSigIdx(tokens, i + 1);
-      // `local function f()` declares `f` too; the parameters are picked up by
-      // the `function` arm below on the next iteration.
+      // `local function f()` declares `f`; the `function` arm below gets its parameters.
       if (j >= 0 && tokens[j]!.kind === "keyword" && tokens[j]!.value === "function") {
         j = nextSigIdx(tokens, j + 1);
       }
-      // `local a, b, c` / `for k, v in …`. Stops at `:`, `=`, `in` or anything
-      // else, so an annotation's type name is never collected as a declaration.
+      // `local a, b` and `for k, v in`; stops before any annotation's type name.
       for (; j >= 0; ) {
         if (!isName(tokens[j]!)) break;
         names.add(tokens[j]!.value);
@@ -756,8 +540,7 @@ export function declaredNames(tokens: Token[]): Set<string> {
       continue;
     }
 
-    // `type Tool = { … }` — a name the author defined, whatever the engine also
-    // calls one of its classes.
+    // `type Tool = { … }` is the author's name even when the engine has a `Tool` class.
     if (t.value === "type") {
       const n = nextSigIdx(tokens, i + 1);
       if (n >= 0 && isName(tokens[n]!)) names.add(tokens[n]!.value);
@@ -766,7 +549,7 @@ export function declaredNames(tokens: Token[]): Set<string> {
 
     if (t.value !== "function") continue;
 
-    // Skip the name chain — `M.init`, `M:update` — to the parameter list.
+    // Skip the name chain (`M.init`, `M:update`) to the parameter list.
     let j = nextSigIdx(tokens, i + 1);
     while (j >= 0 && tokens[j]!.value !== "(") {
       const v = tokens[j]!.value;
@@ -776,9 +559,7 @@ export function declaredNames(tokens: Token[]): Set<string> {
     }
     if (j < 0 || tokens[j]!.value !== "(") continue;
 
-    /* Parameters only, never their annotations: `function f(part: Part)` must
-     * not add `Part`. A name counts when it opens the list or follows a comma at
-     * depth zero; everything after it belongs to its type. */
+    // Parameters only, not annotations: `f(part: Part)` adds `part`, not `Part`.
     let expect = true;
     let depth = 0;
     for (let k = nextSigIdx(tokens, j + 1); k >= 0; k = nextSigIdx(tokens, k + 1)) {
@@ -800,18 +581,7 @@ export function declaredNames(tokens: Token[]): Set<string> {
   return names;
 }
 
-/**
- * The finding for a name the docs flag deprecated but the curated index does
- * not name: `getfenv`, `elapsedTime`, `table.getn`.
- *
- * Synthesised, and plainly worded, for the same reason `deprecatedOn` does it
- * for dump members: the index carries a replacement and a reason only where a
- * person wrote one, and inventing either here would be the lie the curated
- * file exists to prevent. `info`, because a docs flag on its own says "there is
- * a newer way", not "this is harmful" — `wait` and `spawn` earn `warn` from
- * their curated entries, which win in both callers below. One object per key,
- * so a block with twelve `table.getn` calls does not allocate twelve reasons.
- */
+/** Plain `info` entries for names only the docs flag deprecated; curated entries win. */
 const docsEntries = new Map<string, ApiEntry>();
 
 function docsDeprecation(key: string): ApiEntry {
@@ -823,14 +593,7 @@ function docsDeprecation(key: string): ApiEntry {
   return entry;
 }
 
-/**
- * Method names the snippet defines for itself.
- *
- * If a block contains `function ragdoll:destroy()`, then `self:destroy()` later
- * in that same block is a call into the author's own class, not the legacy
- * `:destroy()` alias. The definition is right there in the text, so there is no
- * excuse for getting it wrong.
- */
+/** Methods the snippet defines itself, so calls to them aren't the legacy alias. */
 function locallyDefined(tokens: Token[]): Set<string> {
   const names = new Set<string>();
   for (let i = 0; i < tokens.length; i++) {
@@ -846,18 +609,13 @@ export function detect(source: string): Finding[] {
   const findings: Finding[] = [];
   const localTypes = inferLocalTypes(tokens);
   const ownMethods = locallyDefined(tokens);
-  /* Deferred: `declaredNames` is a full pass of its own, and the two arms
-   * below that ask for it do so only once they hold a candidate — a block with
-   * no deprecated call in it never pays for the pass. */
+  // Lazy: `declaredNames` is a full pass, so blocks without a candidate never pay for it.
   let declaredSet: Set<string> | null = null;
   const declared = (): Set<string> => (declaredSet ??= declaredNames(tokens));
 
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!;
 
-    // Only names can name an API. Comments and strings are skipped implicitly by
-    // never being considered here — except for the Instance.new("ClassName")
-    // case handled below, which reads the string deliberately.
     if (!isName(t)) continue;
 
     const prevIdx = prevSigIdx(tokens, i);
@@ -867,13 +625,7 @@ export function detect(source: string): Finding[] {
     const afterDot = prev?.kind === "punct" && (prev.value === "." || prev.value === ":");
 
     // ── Class names in type position ─────────────────────────────────────
-    // Checked before members, because `local bv: BodyVelocity` also puts an
-    // identifier after a colon and would otherwise be read as a method call.
-    //
-    // Only in type position. An earlier version flagged any bare identifier
-    // matching a deprecated class, and on a real corpus that fired mostly on
-    // variable names: `local Skin = Instance.new("StringValue", …)` was marked
-    // because `Skin` happens to be a deprecated class. A name is not a use.
+    // Before members, or `local bv: BodyVelocity` reads as a method call.
     const asType = (API_INDEX.classes as Record<string, ApiEntry>)[t.value];
     if (asType && isTypePosition(tokens, i, prevIdx)) {
       findings.push({ start: t.start, end: t.end, text: t.value, kind: "class", entry: asType });
@@ -882,40 +634,25 @@ export function detect(source: string): Finding[] {
 
     // ── Members: only after `.` or `:` ───────────────────────────────────
     if (afterDot) {
-      // `function ragdoll:destroy()` defines a method, it does not call one —
-      // and once defined, every call to it in this block is the author's own.
+      // A method definition, or a call to one the block defines, is the author's own.
       if (isDefinitionSite(tokens, i) || ownMethods.has(t.value)) continue;
 
-      // `:` is a method call, `.` is a field read. Several legacy aliases share
-      // a name with a modern API that differs only in access form —
-      // `event:wait()` is deprecated, `task.wait()` is the correct answer — so
-      // flagging by name alone would call the right code wrong.
+      // Access form matters: `event:wait()` is legacy, `task.wait()` is the fix.
       const isMethod = prev!.value === ":";
       const receiverIdx = prevSigIdx(tokens, prevIdx);
       const receiver = receiverIdx >= 0 ? tokens[receiverIdx]! : null;
       const receiverName = receiver?.value ?? "";
 
-      // Two sources, in order of confidence.
-      //
-      // 1. The curated alias list, matched on any receiver. Safe because every
-      //    entry is a lowercase legacy spelling with no current counterpart.
-      // 2. The dump, but only once the receiver's class is known, and only if
-      //    the member is deprecated on that class or an ancestor. An
-      //    unresolvable receiver gets nothing rather than a guess.
+      // 1. Curated aliases, on any receiver; each is a legacy-only spelling.
+      // 2. The dump, only when the receiver's class is known.
       let entry = (API_INDEX.members as Record<string, ApiEntry>)[t.value];
       if (!entry && receiver) {
         const cls = localTypes.get(receiverName) ?? GLOBAL_TYPES[receiverName];
         if (cls) entry = deprecatedOn(cls, t.value) ?? undefined!;
       }
 
-      /* 3. The docs' flag on a library member: `table.getn(t)`. Neither source
-       *    above can reach it — `table` is not a class, so there is no receiver
-       *    type to walk, and the curated aliases are matched by bare name on
-       *    ANY receiver, which is exactly wrong for `getn`: someone's own
-       *    `queue.getn()` is theirs. So the receiver has to BE the library —
-       *    spelled as the namespace, reached with `.`, and not a name the block
-       *    declared for itself (`local table = require(...)` is somebody's
-       *    module, however unwisely named). */
+      // 3. The docs' flag on library members like `table.getn`, when the receiver is the
+      //    library itself, not a name the block declared.
       if (!entry && receiver && !isMethod && DOC_NAMESPACES.has(receiverName)) {
         const key = `${receiverName}.${t.value}`;
         if (
@@ -930,9 +667,7 @@ export function detect(source: string): Finding[] {
       if (entry) {
         if (entry.access === "method" && !isMethod) continue;
         if (entry.access === "property" && isMethod) continue;
-        // Some members are only deprecated on a particular receiver —
-        // `LoadAnimation` is fine on an Animator and deprecated on a Humanoid.
-        // The name is all we have when inference failed, so match on it.
+        // Deprecated only on some receivers (`LoadAnimation` on Humanoid): match by name.
         if (entry.onlyAfter) {
           const matches = entry.onlyAfter.some((r) =>
             receiverName.toLowerCase().includes(r.toLowerCase()),
@@ -945,13 +680,8 @@ export function detect(source: string): Finding[] {
     }
 
     // ── Globals: bare calls only ─────────────────────────────────────────
-    // `wait(…)` is a finding; `myTable.wait` is not (handled above), and
-    // `local wait = …` is a shadow, not a use.
-    //
-    // The curated index first, because it carries the replacement and the
-    // reason; the docs' own flag behind it for the globals nobody curated —
-    // `getfenv`, `setfenv`, `elapsedTime`, `collectgarbage` — which were never
-    // marked while the tokenizer dimmed `time()`, a current API, as legacy.
+    // `wait(…)` counts; `local wait = …` is a shadow, not a use.
+    // Curated index first, since it carries the replacement and reason.
     const entry =
       (API_INDEX.globals as Record<string, ApiEntry>)[t.value] ??
       (DOC_DEPRECATED_GLOBALS.has(t.value) ? docsDeprecation(t.value) : undefined);
@@ -959,15 +689,7 @@ export function detect(source: string): Finding[] {
       const isCall = next?.kind === "punct" && (next.value === "(" || next.value === "{");
       const isAssignedTo =
         next?.kind === "operator" && next.value === "=" && prev?.value !== "==";
-      /* A name the block declared is the block's own wherever it is used. The
-       * shadow test used to look one token left for `local`, a place a call
-       * can never stand — so it caught nothing, and `local function version()
-       * end` / `version()` produced two findings, one of them on the definition
-       * itself. Tolerable while the set was nine curated legacy spellings nobody
-       * names a function after; not once the docs' flag added `version` and
-       * `stats`. `declaredNames` covers `local x`, `local function x`,
-       * `function x`, parameters and loop variables, and is asked last so a
-       * block with no such call never computes it. */
+      // The block's own names never count; asked last, as `declared()` is a full pass.
       if (isCall && !isAssignedTo && !declared().has(t.value)) {
         findings.push({ start: t.start, end: t.end, text: t.value, kind: "global", entry });
       }
@@ -997,13 +719,10 @@ export function detect(source: string): Finding[] {
         });
       }
 
-      // The two-argument form parents before properties are set, so the engine
-      // replicates every subsequent assignment separately.
+      // Parenting first makes every later property set replicate separately.
       const afterArgIdx = nextSigIdx(tokens, argIdx + 1);
       if (afterArgIdx >= 0 && tokens[afterArgIdx]!.value === ",") {
-        // Span the whole `, parent` argument, not just the comma. A wavy
-        // underline four pixels wide is not a finding anyone will notice, and
-        // the argument is what has to be deleted.
+        // Span the whole `, parent` argument, which is what has to be deleted.
         let depth = 0;
         let end = tokens[afterArgIdx]!.end;
         for (let j = afterArgIdx; j < tokens.length; j++) {
@@ -1029,8 +748,7 @@ export function detect(source: string): Finding[] {
 
   }
 
-  // Overlapping findings would produce nested marks; keep the first at each
-  // position and drop anything that starts inside it.
+  // Overlaps would nest marks: keep the first, drop any that start inside it.
   findings.sort((a, b) => a.start - b.start);
   const merged: Finding[] = [];
   let lastEnd = -1;

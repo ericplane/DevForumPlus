@@ -1,7 +1,6 @@
 const PREFIX = "dfp";
 
-/** Cheap wrapper so every measurement lands in the same namespace and shows up
- *  in DevTools' Performance panel next to Discourse's own marks. */
+/** Times `fn` and records a `dfp:` measure for DevTools' Performance panel. */
 export function measure<T>(name: string, fn: () => T): { value: T; ms: number } {
   const start = performance.now();
   try {
@@ -12,7 +11,7 @@ export function measure<T>(name: string, fn: () => T): { value: T; ms: number } 
     try {
       performance.measure(`${PREFIX}:${name}`, { start, end });
     } catch {
-      // performance.measure can throw if the buffer is exhausted. Never fatal.
+      // Throws when the buffer is full; never fatal.
     }
   }
 }

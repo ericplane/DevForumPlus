@@ -1,26 +1,15 @@
 import type { DfpModule } from "../../core/registry";
+import { resolveContainer, type Container } from "../container";
+import { onDomChange } from "../dom-watch";
 import type { DiscourseTopic, PluginApi } from "../types";
 
 const DAY = 86_400_000;
 const STALE_AFTER = 365 * DAY;
 const BUSY_REPLIES = 25;
 
-/**
- * Adds semantic classes to topic-list rows so the stylesheet can do something
- * useful with them. This is the module that proves the whole chain works —
- * document_start → define trap → initializer → transformer → visible CSS.
- *
- * Every signal here is derivable from the list payload Discourse already
- * fetched, so it costs one extra object read per row and zero requests.
- *
- * Note on scope: "a staff member replied" is deliberately absent. It is the
- * highest-value signal on this forum, but `/latest.json` carries only the last
- * poster and a participant avatar sample — not enough to answer the question
- * truthfully. It needs its own module with its own data source rather than a
- * guess dressed up as a fact.
- */
+// Semantic classes on topic-list rows from the list payload, and pinned rows kept on top.
 
-/** Timestamps only need minute resolution; recomputing per row is waste. */
+/** Refreshed each minute; rows don't need finer resolution. */
 let nowMs = Date.now();
 let clock: ReturnType<typeof setInterval> | undefined;
 
@@ -38,21 +27,61 @@ export function classesFor(topic: DiscourseTopic, now: number): string[] {
   const lastActivity = parseTime(topic.bumped_at) ?? parseTime(topic.last_posted_at);
   if (lastActivity !== null && now - lastActivity > STALE_AFTER) out.push("dfp-stale");
 
-  // There was a `dfp-fresh` signal here for topics created in the last 24h.
-  // It was removed after seeing it on the real forum: on /latest, sorted by
-  // recency, nearly every row qualified — so the marker appeared on almost
-  // everything and told the reader nothing. Discourse's own unread dot already
-  // answers the question people actually have ("is this new *to me*").
-  //
-  // The rule this leaves behind: a signal that fires on most rows is noise,
-  // no matter how cheap it is to compute.
-
   const replies = topic.reply_count ?? (topic.posts_count ?? 1) - 1;
   if (replies >= BUSY_REPLIES) out.push("dfp-busy");
 
   if (topic.closed) out.push("dfp-closed");
 
   return out;
+}
+
+// ── Pinned rows stay pinned ─────────────────────────────────────────────────
+
+/** The pin as this reader sees it: pinned, and not unpinned by them. */
+const isPinned = (t: { pinned?: boolean; unpinned?: boolean }): boolean =>
+  !!t.pinned && !t.unpinned;
+
+/** Pinned rows first, or null if already so; "See N new topics" inserts above the pins. */
+export function pinnedFirst<T extends { pinned?: boolean; unpinned?: boolean }>(
+  topics: readonly T[],
+): T[] | null {
+  let seenUnpinned = false;
+  let needs = false;
+  for (const t of topics) {
+    if (isPinned(t)) {
+      if (seenUnpinned) {
+        needs = true;
+        break;
+      }
+    } else {
+      seenUnpinned = true;
+    }
+  }
+  if (!needs) return null;
+  return [...topics.filter(isPinned), ...topics.filter((t) => !isPinned(t))];
+}
+
+/** A native array, with Ember's `setObjects` on builds that have it. */
+type TopicListModel = { topics?: DiscourseTopic[] & { setObjects?: (items: DiscourseTopic[]) => void } };
+
+/** The current route's topics and the write that re-renders them. */
+export interface CurrentTopics {
+  topics: DiscourseTopic[];
+  write: (next: DiscourseTopic[]) => void;
+}
+
+// From `service:discovery`, spliced; the old controller is a shim that logs deprecations.
+// Without the service, older builds use the controller and `setObjects`.
+export function currentTopics(container: Container): CurrentTopics | null {
+  const discovery = container.lookup("service:discovery") as { currentTopicList?: TopicListModel } | undefined;
+  if (discovery) {
+    const topics = discovery.currentTopicList?.topics;
+    if (!Array.isArray(topics)) return null;
+    return { topics, write: (next) => void topics.splice(0, topics.length, ...next) };
+  }
+  const topics = (container.lookup("controller:discovery/topics") as { model?: TopicListModel } | undefined)?.model?.topics;
+  if (!Array.isArray(topics) || typeof topics.setObjects !== "function") return null;
+  return { topics, write: (next) => void topics.setObjects!(next) };
 }
 
 export function topicListSignals(api: PluginApi): DfpModule {
@@ -68,10 +97,33 @@ export function topicListSignals(api: PluginApi): DfpModule {
       api.registerValueTransformer<string[]>("topic-list-item-class", ({ value, context }) => {
         const topic = (context as { topic?: DiscourseTopic }).topic;
         if (!topic) return value;
-        // The transformer contract expects the array back; push rather than
-        // replace so we compose with anything Discourse or a theme added.
+        // Push, not replace, to keep classes Discourse or a theme added.
         value.push(...classesFor(topic, nowMs));
         return value;
+      });
+
+      // Reorder through the model when rows arrive, never the Glimmer-owned DOM.
+      const container = resolveContainer(api);
+      if (!container) return;
+      let restoring = false;
+      onDomChange((records) => {
+        if (restoring) return;
+        const inList = records.some((r) => {
+          if (r.addedNodes.length === 0) return false;
+          const el = r.target as Element;
+          return typeof el.closest === "function" && el.closest("table.topic-list") !== null;
+        });
+        if (!inList) return;
+        const current = currentTopics(container);
+        if (!current) return;
+        const order = pinnedFirst(current.topics);
+        if (!order) return;
+        restoring = true;
+        try {
+          current.write(order);
+        } finally {
+          restoring = false;
+        }
       });
     },
   };

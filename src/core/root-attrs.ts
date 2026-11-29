@@ -1,14 +1,6 @@
 import type { DfpSettings } from "./settings-schema";
 
-/**
- * Every visual knob is expressed as an attribute on <html>. CSS reads only
- * these — no class-name juggling, no inline styles, and nothing that requires
- * JS to have run for a *specific* feature.
- *
- * The contract this buys us: if the extension is disabled, uninstalled, or
- * crashes before stamping, no `[data-dfp]` attribute exists and every DFP
- * selector no-ops. The forum renders exactly as it would without us.
- */
+/** Visual settings as attributes on <html>; without `data-dfp` every DFP selector no-ops. */
 export interface RootAttrs {
   "data-dfp": string;
   "data-dfp-theme": string;
@@ -16,12 +8,15 @@ export interface RootAttrs {
   "data-dfp-motion": string;
   "data-dfp-radius": string;
   "data-dfp-width": string;
+  /** Stamped on every page, since the route isn't known yet at document_start. */
+  "data-dfp-home": string;
+  /** Always stamped; home.css only reads `off`. */
+  "data-dfp-home-subcats": "on" | "off";
 }
 
 export function attrsFor(settings: DfpSettings): RootAttrs | null {
   if (!settings.enabled || settings.theme === "off") {
-    // "off" still counts as enabled for non-visual features, but the visual
-    // layer stands down entirely. Callers treat null as "remove all attrs".
+    // Theme "off" keeps the non-visual features; null means remove every attribute.
     if (!settings.enabled) return null;
   }
   return {
@@ -31,10 +26,12 @@ export function attrsFor(settings: DfpSettings): RootAttrs | null {
     "data-dfp-motion": settings.motion,
     "data-dfp-radius": settings.radius,
     "data-dfp-width": settings.width,
+    "data-dfp-home": settings.homepage,
+    "data-dfp-home-subcats": settings.homeCompactSubcategories ? "on" : "off",
   };
 }
 
-/** `auto` follows the OS. Everything else is explicit. */
+/** `auto` follows the OS. */
 export function resolveTheme(theme: DfpSettings["theme"]): string {
   if (theme !== "auto") return theme;
   return matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
@@ -47,16 +44,11 @@ const ATTR_KEYS: (keyof RootAttrs)[] = [
   "data-dfp-motion",
   "data-dfp-radius",
   "data-dfp-width",
+  "data-dfp-home",
+  "data-dfp-home-subcats",
 ];
 
-/**
- * Stamp the root element.
- *
- * At `document_start` Chrome has parsed <html> but not much else. In practice
- * `document.documentElement` is available; the observer path is a cheap
- * insurance policy for the case where it is not, since getting this wrong
- * means a visible flash of the un-themed forum.
- */
+/** Stamps <html>, waiting for it if it doesn't exist yet at document_start. */
 export function stampRoot(attrs: RootAttrs | null): void {
   const apply = (el: HTMLElement) => {
     if (attrs === null) {
@@ -84,7 +76,7 @@ export function stampRoot(attrs: RootAttrs | null): void {
   observer.observe(document, { childList: true, subtree: true });
 }
 
-/** The font scale is the one knob that genuinely needs a custom property. */
+/** The one knob that needs a custom property. */
 export function stampFontScale(scale: number): void {
   const root = document.documentElement;
   if (!root) return;

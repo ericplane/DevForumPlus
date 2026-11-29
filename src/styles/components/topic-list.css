@@ -1,30 +1,13 @@
-/* Topic list.
- *
- * The list is the forum's front page and its worst-designed surface: title,
- * category, poster avatars, three numeric columns and a date all compete at
- * roughly equal visual weight, so nothing is scannable.
- *
- * The fix is hierarchy, not decoration — promote the title, demote the meta,
- * and give each row a card so the eye has something to track. Everything here
- * is `transform`/`opacity`/`background` so hover never triggers layout.
- *
- * The markup is a real <table>, which constrains the approach: card rows need
- * `border-collapse: separate` plus per-cell borders, because a <tr> cannot
- * carry a border or a border-radius of its own.
- */
+/* Topic list. A <tr> can't take a border or radius, so the cells draw the card. */
 
 html[data-dfp] table.topic-list {
   border-collapse: separate;
   border-spacing: 0 var(--dfp-row-gap);
 }
 
-/* "See N new or updated topics".
- *
- * Discourse positions this `absolute; top: 0` over the head of the list and
- * relies on it being short enough not to matter. Giving it real alert styling
- * made it 56px tall, so it sat on top of the first row. Putting it back in
- * normal flow means it can never overlap, whatever height it ends up. */
-html[data-dfp] .show-more.has-topics {
+/* "See N new or updated topics", back in normal flow so it can't cover the list.
+ * `#list-area` is needed to outrank Discourse's rule. */
+html[data-dfp] #list-area .show-more.has-topics {
   position: static;
   margin-block-end: var(--dfp-s-3);
 }
@@ -45,9 +28,12 @@ html[data-dfp] .show-more .alert:hover {
   background: color-mix(in oklab, var(--dfp-accent) 22%, transparent);
 }
 
-/* The sortable columns wrap their label in an <a>/<button>, so the transform
- * has to reach the child or "TOPIC" ends up uppercase next to a sentence-case
- * "Replies". */
+/* Mixed toward the text colour so it stays readable on the tint in every theme. */
+html[data-dfp] .show-more .alert {
+  color: color-mix(in oklab, var(--dfp-accent) 80%, var(--dfp-text));
+}
+
+/* Sortable columns wrap the label in an <a> or <button>, so those are styled too. */
 html[data-dfp] .topic-list-header th,
 html[data-dfp] .topic-list-header th > a,
 html[data-dfp] .topic-list-header th > button,
@@ -61,19 +47,12 @@ html[data-dfp] .topic-list-header th .d-button-label {
 
 html[data-dfp] .topic-list-header th {
   border: 0;
-  /* Density-scaled with the rest of the chrome above the first row — see
-   * `--dfp-list-chrome-y` in tokens.css and the "List chrome rhythm" rule at
-   * the end of this file. This was a fixed --dfp-s-2, which is what the token
-   * resolves to at the comfortable density. */
   padding-block: var(--dfp-list-chrome-y);
 }
 
 /* ── Row as card ────────────────────────────────────────────────────────── */
 
-/* The <tr> carries its own border-bottom (coloured via --primary-low, which
- * base.css retargets — so it inherits our border colour and becomes a real
- * visible line). With the card borders on the cells, that is a second rule
- * drawn just below the first. */
+/* Discourse's row border would double the card's own. */
 html[data-dfp] .topic-list-item {
   border-bottom: 0;
 }
@@ -87,8 +66,7 @@ html[data-dfp] .topic-list-item > td {
     border-color var(--dfp-dur-1) var(--dfp-ease);
 }
 
-/* Note: the first row's padding-top is forced in overrides/hard.css — Discourse
- * zeroes it with !important, so no amount of specificity reaches it. */
+/* The first row's top padding is forced in overrides/hard.css. */
 
 html[data-dfp] .topic-list-item > td:first-child {
   border-inline-start: 1px solid var(--dfp-border);
@@ -105,11 +83,14 @@ html[data-dfp] .topic-list-item > td:last-child {
   padding-inline-end: var(--dfp-row-pad-x);
 }
 
-/* There was a coloured status rail on the left edge of every row here. It is
- * gone: rails read as clutter down a long list, and the row card plus the
- * category chip already carry the structure the rail was reinforcing. Signals
- * are expressed as tint and weight instead — see the DFP signal classes at the
- * bottom of this file. */
+/* Same shape as the forum theme's padding rule, so this one wins. */
+html[data-dfp] .topic-list-item > td:first-of-type:not(.bulk-select) {
+  padding-inline-start: var(--dfp-row-pad-x);
+}
+
+html[data-dfp] .topic-list-item > td:last-of-type:not(.bulk-select) {
+  padding-inline-end: var(--dfp-row-pad-x);
+}
 
 html[data-dfp] .topic-list-item:hover > td {
   background: var(--dfp-surface-2);
@@ -118,14 +99,7 @@ html[data-dfp] .topic-list-item:hover > td {
 
 /* ── Title ──────────────────────────────────────────────────────────────── */
 
-/* Deliberately NOT a flex container.
- *
- * Flex made the title one atomic item, so on any row whose title wrapped to two
- * lines the unread dot and post badges were pushed onto a third line of their
- * own — costing ~20px on exactly the rows that were already the tallest.
- *
- * Normal inline flow lets the badges sit after the last word of the title,
- * which is both shorter and where a reader expects them. */
+/* Not flex, so the badges follow the title's last word instead of taking a new line. */
 html[data-dfp] .topic-list-item .link-top-line {
   display: block;
 }
@@ -141,22 +115,15 @@ html[data-dfp] .topic-list-item .topic-post-badges {
   white-space: nowrap;
 }
 
-/* The extra `.link-top-line` is deliberate, not redundant. Discourse styles the
- * title through a more specific selector than `.topic-list-item a.title`, and
- * the CDN serves those stylesheets without CORS headers so the rule cannot be
- * read back from the page — this was found by bisecting specificity against the
- * live site. One extra class wins it without reaching for !important. */
-html[data-dfp] .topic-list-item .link-top-line a.title {
+/* Same shape as the forum theme's title rule, so this one wins. */
+html[data-dfp] .topic-list-item .link-top-line a.title:not(.badge-notification) {
   font-size: var(--dfp-fs-lg);
   font-weight: var(--dfp-fw-semibold);
   line-height: var(--dfp-lh-snug);
   letter-spacing: var(--dfp-track-title);
   color: var(--dfp-text);
   transition: color var(--dfp-dur-1) var(--dfp-ease);
-  /* Discourse ships `padding: 15px 0` on the title link to fake row height.
-   * With the row already padded by the card, that is 30px of dead space per
-   * row — measured as the single largest contributor to a 152px row that
-   * should be about 76px. */
+  /* The card pads the row, so Discourse's title padding goes. */
   padding: 0;
 }
 
@@ -164,7 +131,6 @@ html[data-dfp] .topic-list-item:hover .link-top-line a.title {
   color: var(--dfp-accent);
 }
 
-/* Read topics recede rather than disappear — still legible, clearly secondary. */
 html[data-dfp] .topic-list-item.visited .link-top-line a.title,
 html[data-dfp] .topic-list-item .link-top-line a.title.visited {
   color: var(--dfp-text-2);
@@ -178,27 +144,8 @@ html[data-dfp] .topic-list-item .link-bottom-line {
   margin-top: var(--dfp-s-1);
 }
 
-/* The excerpt Discourse renders under a title when a row is "expanded". The
- * list module switches that on for every row through the
- * `topic-list-item-expand-pinned` transformer (`/latest.json` carries an
- * excerpt on every topic), so this is no longer a rule for pinned rows only.
- *
- * It is an `<a>`, so base.css would paint it accent; text-3 keeps it a preview
- * of the post rather than a second link under the first. Two lines and cut:
- * the payload's excerpts run to ~200 characters, three to four lines at this
- * measure, and a row that grew to fit would double the list's height. 4px
- * above, the same gap the category line keeps from the title, so a row stacks
- * title / chips / excerpt on one rhythm (Discourse 3.5's topic-cell renders
- * the excerpt after `.link-bottom-line`) — density moves the row's padding,
- * not this.
- * `overflow-wrap` because a pasted URL is the one thing an excerpt cannot
- * break, and a clamped box clips rather than scrolls.
- *
- * The inline size is pinned to the cell. Discourse has shipped a narrow-
- * viewport `width: 120%` on this element (not in the 3.5.0.beta3 sheet, but
- * it has come and gone), and a table cell does not clip its content, so an
- * over-wide clamp box would run its two lines straight through the card
- * border. `overflow: hidden` above only clips inside the box's own width. */
+/* The excerpt under a title: an <a>, kept muted and cut at two lines.
+ * Width pinned to the cell, since Discourse has shipped `width: 120%` on it. */
 html[data-dfp] .topic-list-item .topic-excerpt {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -216,21 +163,7 @@ html[data-dfp] .topic-list-item .topic-excerpt {
 }
 
 /* ── Category chips and tags ─────────────────────────────────────────────
- *
- * Discourse exposes the category colour as --category-badge-color inline on
- * the wrapper, so these are tinted from real data rather than a hardcoded map
- * that would rot the moment a category is recoloured.
- *
- * The redesign is about restraint. The chip previously carried FOUR colour
- * signals for one fact: a coloured square, a coloured border, a tinted
- * background and coloured text. Four ways of saying "Scripting Support" is
- * three too many, and with two chips side by side (parent and child) the title
- * underneath was losing the contest.
- *
- * Now one signal carries it — a coloured dot — over a whisper of tint, with
- * the label in ordinary text colour so it stays legible at 12px. Categories
- * are filled, tags are outlined, which is what makes the hierarchy between
- * them readable at a glance instead of requiring a colour lookup. */
+ * Tinted from --category-badge-color, which Discourse sets inline on the wrapper. */
 
 html[data-dfp] .badge-category__wrapper .badge-category {
   border-radius: var(--dfp-r-full);
@@ -247,8 +180,7 @@ html[data-dfp] .badge-category__wrapper .badge-category {
     border-color var(--dfp-dur-1) var(--dfp-ease);
 }
 
-/* Discourse draws the category marker as a 10px square (`--style-square`).
- * A dot reads as an indicator; a square reads as an unfinished swatch. */
+/* Discourse's square category marker, drawn as a dot. */
 html[data-dfp] .badge-category::before {
   border-radius: var(--dfp-r-full);
   inline-size: 8px;
@@ -269,7 +201,6 @@ html[data-dfp] .topic-list-item .age,
 html[data-dfp] .topic-list-item .activity {
   color: var(--dfp-text-3);
   font-size: var(--dfp-fs-sm);
-  font-variant-numeric: tabular-nums;
 }
 
 html[data-dfp] .topic-list-item .posts-map .badge-posts {
@@ -277,13 +208,7 @@ html[data-dfp] .topic-list-item .posts-map .badge-posts {
   font-weight: var(--dfp-fw-medium);
 }
 
-/* Discourse's activity "heatmap" tints busy columns orange — measured
- * rgb(254,122,21) for high, rgb(207,119,33) for medium. Against this palette
- * it reads as an error state, and it is the loudest thing on the page.
- *
- * The signal is worth keeping, so express it as brightness instead of hue:
- * busier is brighter. Same information, no clash, and it still works for
- * anyone who cannot separate orange from red. */
+/* Discourse's orange activity heatmap, as brightness instead: busier is brighter. */
 html[data-dfp] .topic-list-item td[class*="heatmap-high"] a,
 html[data-dfp] .topic-list-item td[class*="heatmap-high"] button,
 html[data-dfp] .topic-list-item td[class*="heatmap-high"] span {
@@ -309,9 +234,7 @@ html[data-dfp] .topic-list .discourse-tags .discourse-tag {
   font-size: var(--dfp-fs-xs);
 }
 
-/* Tags are pills now, so Discourse's literal comma between them reads as a
- * typo. The list already has role="list" for assistive tech, so the visual
- * separator carries no information. */
+/* Tags are pills, so the commas go; the list keeps role="list" for screen readers. */
 html[data-dfp] .discourse-tags__tag-separator {
   display: none;
 }
@@ -330,11 +253,8 @@ html[data-dfp] .topic-list-item .posters img.avatar {
 }
 
 /* ── DFP signal classes ──────────────────────────────────────────────────
- * Added by the topic-list-signals module. Each one is derived from data the
- * list payload already carried — see discourse/modules/topic-list-signals.ts. */
+ * Added by topic-list-signals.ts. */
 
-/* Solved reads as a tint rather than a rail — present when you look for it,
- * invisible when you are scanning titles. */
 html[data-dfp] .topic-list-item.dfp-solved > td {
   background: color-mix(in oklab, var(--dfp-solved) 5%, var(--dfp-surface-1));
 }
@@ -343,30 +263,12 @@ html[data-dfp] .topic-list-item.dfp-solved:hover > td {
   background: color-mix(in oklab, var(--dfp-solved) 9%, var(--dfp-surface-2));
 }
 
-/* Stale threads are the forum's quiet hazard: a 2018 answer ranks in Google
- * and reads as current. Muting them is a nudge, not a warning — the real
- * warning lands on the post itself once code intelligence ships.
- *
- * `:where(:not(.dfp-solved))` is precedence, written so it costs nothing.
- * The solved tint above and this rule are both (0,3,2) and this one is later
- * in the file, so every solved topic older than the threshold lost its green
- * — exactly the rows a searcher is hunting for. Excluding solved rows here
- * leaves the solved rules, hover included, intact on a solved-and-stale row,
- * and `:where` adds no specificity, so the rule keeps losing to everything it
- * lost to before. The age dot below still says "dormant" on those rows.
- *
- * No title colour any more. Stale used to set text-2 on the title, which is
- * byte-identical to the `visited` treatment above, so "old" and "I have read
- * this" were the same colour. The dot is the stale cue; the tint is the nudge. */
+/* Stale rows are muted, but solved ones keep their tint; :where adds no weight. */
 html[data-dfp] .topic-list-item.dfp-stale:where(:not(.dfp-solved)) > td {
   background: color-mix(in oklab, var(--dfp-surface-1) 70%, var(--dfp-bg));
 }
 
-/* Muted rows still answer the pointer. The generic hover rule is (0,3,2) and
- * sits above this tint in the file, so at equal specificity a stale row never
- * rose on hover — it read as disabled, the one thing the hover rule at the top
- * of interactive.css exists to prevent. The mix keeps the mute while stepping
- * the surface up, the way the solved hover keeps its green. */
+/* Its own hover, since the generic hover comes earlier at equal weight. */
 html[data-dfp] .topic-list-item.dfp-stale:where(:not(.dfp-solved)):hover > td {
   background: color-mix(in oklab, var(--dfp-surface-2) 70%, var(--dfp-bg));
 }
@@ -388,91 +290,40 @@ html[data-dfp] .topic-list-item.dfp-busy .posts-map .badge-posts {
   font-weight: var(--dfp-fw-semibold);
 }
 
-/* Closed dims the title — unless the thread is solved. Solved threads are the
- * ones most often closed, and with no exception here "answered" read as
- * "dead": text-3, the same as an abandoned thread. `:where` again, so the rule
- * stays (0,4,2) and `:hover` and `visited` keep beating it as they did. */
+/* Closed dims the title unless solved; :where lets hover and visited still win. */
 html[data-dfp] .topic-list-item.dfp-closed:where(:not(.dfp-solved)) a.title {
   color: var(--dfp-text-3);
 }
 
-/* Pinned rows earn a tint, not a different layout. */
 html[data-dfp] .topic-list-item.pinned > td {
   background: color-mix(in oklab, var(--dfp-accent) 5%, var(--dfp-surface-1));
 }
 
-/* Same equal-specificity trap as stale: the tint is later in the file than
- * the generic hover, so without this a pinned row was the one card in the
- * list that did not answer the pointer. */
+/* Its own hover, for the same reason as stale rows. */
 html[data-dfp] .topic-list-item.pinned:hover > td {
   background: color-mix(in oklab, var(--dfp-accent) 5%, var(--dfp-surface-2));
 }
 
 /* ── Keyboard cursor (j/k) ───────────────────────────────────────────────
- * Discourse's j/k shortcuts walk a `.selected` class down the rows, and on
- * /search down `.fps-result`. Its own treatment is a 3px inset bar in the
- * first cell, in `--danger` — the coloured rail this file removed as clutter
- * — and nothing here was designed for it, so the cursor landed on the card
- * cells as a red stripe fighting the hover state.
- *
- * The cursor is the hover state plus an accent outline: the same one-step
- * lift, and the only border in the list that is not grey, so it can be found
- * again after a scroll. After the signal tints on purpose — they are (0,3,2)
- * too, and the cursor has to outrank a solved or pinned row's rest tint by
- * order, or those would be the rows where the cursor vanishes. */
+ * Discourse moves `.selected` on j/k. After the signal tints so it wins their ties. */
 html[data-dfp] .topic-list-item.selected > td {
   background: var(--dfp-surface-2);
   border-color: var(--dfp-accent);
 }
 
-/* The stock bar itself: `.topic-list tr.selected td:first-of-type { box-shadow:
- * inset 3px 0 0 … }` (keyboard_shortcuts.scss, 3.5.0.beta3), which is (0,3,2)
- * — the same weight as the rule above. DFP's sheet arrives through the
- * manifest's content_scripts css, and Blink orders injected author sheets
- * before the document's own, so at a tie the page wins and the bar kept
- * painting on top of the outline. `td:first-child` makes this (0,4,2), which
- * clears both of Discourse's shapes ((0,3,2) and `.topic-list-item.selected
- * td:first-of-type` at (0,3,1)); a tie is not something this file relies on
- * anywhere else either — see the title rule. Only the first cell needs it,
- * because only the first cell ever had a bar. */
+/* Removes Discourse's cursor bar; heavier than its rule, as the page wins ties. */
 html[data-dfp] .topic-list-item.selected > td:first-child {
   box-shadow: none;
 }
 
-/* A search result has no card border to turn accent, so it keeps Discourse's
- * inset-bar idiom in the accent instead of `--danger`, over the same text-mix
- * its hover uses (search.css). One bar on one row is a cursor; it was a bar on
- * every row that was clutter. Kept beside the row cursor so the two read as
- * one treatment; it belongs with the `.fps-result` rules in search.css. */
+/* A search result has no card border, so its cursor is an accent bar. */
 html[data-dfp] .search-container .fps-result.selected {
   background: color-mix(in oklab, var(--dfp-text) 4%, transparent);
   box-shadow: inset 3px 0 0 var(--dfp-accent);
 }
 
-/* ── Staff replied (PLAN.md §7.6 #43) ────────────────────────────────────────
- *
- * If you file a bug report, the only thing you care about is whether Roblox
- * answered. Nothing in any list says so today.
- *
- * The data is in the DOM, not the payload. `topic-list-signals.ts` deliberately
- * left this feature out because `/latest.json` carries no group information —
- * verified again here: `posters[].primary_group_id` is null on every poster in
- * Scripting Support. But Discourse renders the poster anchor with the group on
- * it: `<a href="/u/bluff_006" class="group-Roblox_Staff">`, which is exactly the
- * hook §7.6 #43 named.
- *
- * `:not(:first-child)` is the whole feature. The first anchor in `.posters` is
- * always the Original Poster (checked against 8 consecutive rows), so matching
- * the group alone answers "did staff *write* this", not "did staff *reply*". On
- * /c/updates/announcements — where staff write everything — the naive selector
- * hits 29 of 30 rows. With `:not(:first-child)` it hits 1, and that one is a
- * Roblox engineer replying in a thread someone else started. A signal that
- * fires on most rows is noise, which is the same lesson that deleted
- * `dfp-fresh`.
- *
- * Positive-only, deliberately: `posters` is a *sample* (original, most recent,
- * most frequent), so a staff reply buried mid-thread may not appear. The badge
- * therefore means "staff replied", and its absence claims nothing. */
+/* ── Staff replied ───────────────────────────────────────────────────────
+ * Skips the first poster, the OP. `.posters` is a sample, so it can miss a reply. */
 
 html[data-dfp] .topic-list-item:has(.posters a.group-Roblox_Staff:not(:first-child))
   .link-top-line::after {
@@ -492,22 +343,9 @@ html[data-dfp] .topic-list-item:has(.posters a.group-Roblox_Staff:not(:first-chi
 }
 
 /* ── Category action cluster ─────────────────────────────────────────────
- * "Report Bug", "New Topic", the split-button chevron and the notification
- * bell sit in one row and came from three different places: Report Bug is a
- * Roblox-injected MUI button, New Topic is Discourse's `.btn`, and the last two
- * are `.btn.no-text`. Measured on /c/updates/announcements they rendered at
- * three heights (23/23/26px), two font sizes (15.0/13.1px) and two different
- * `vertical-align` values — so they sat on different baselines.
- *
- * Normalising the row rather than each button: they are one control group, and
- * a group is only as tidy as its worst-aligned member. */
+ * Report Bug (a Roblox MUI button), New Topic and the icon buttons, sized as one row. */
 
-/* `.navigation-controls` is a flex row with `align-items: stretch`, which is
- * the actual cause: it pulls its children to the tallest one (41px measured),
- * and "New Topic" sits inside a `.fk-d-button-tooltip` wrapper that stretches
- * while the button centres inside it — so that one button sat 4px lower than
- * the rest. Centring the row is what fixes the alignment; the sizing rules
- * below only make the members match once they stop being stretched. */
+/* Centred, since stretch drops New Topic lower inside its tooltip wrapper. */
 html[data-dfp] .navigation-container,
 html[data-dfp] .navigation-container .navigation-controls {
   align-items: center;
@@ -519,8 +357,6 @@ html[data-dfp] .navigation-container .navigation-controls > * {
 
 html[data-dfp] .navigation-container button,
 html[data-dfp] .navigation-container a.btn {
-  /* One height for every member, set from the type scale so density settings
-   * still move it together. */
   min-block-size: 2rem;
   display: inline-flex;
   align-items: center;
@@ -531,8 +367,6 @@ html[data-dfp] .navigation-container a.btn {
   border-radius: var(--dfp-r-sm);
 }
 
-/* The MUI button brings its own padding scale; match it to Discourse's so the
- * two do not read as different sizes sitting next to each other. */
 html[data-dfp] .navigation-container button.MuiButton-root {
   padding-inline: var(--dfp-s-3);
   font-family: inherit;
@@ -540,8 +374,6 @@ html[data-dfp] .navigation-container button.MuiButton-root {
   text-transform: none;
 }
 
-/* Icon-only members are square, so they read as a pair rather than as two
- * differently-proportioned buttons. */
 html[data-dfp] .navigation-container button.no-text,
 html[data-dfp] .navigation-container button.btn-icon {
   inline-size: 2rem;
@@ -549,26 +381,7 @@ html[data-dfp] .navigation-container button.btn-icon {
 }
 
 /* ── List chrome rhythm ──────────────────────────────────────────────────
- * The nav-pills / New Topic row and the column header sit between the page
- * header and the first card, and the density setting never reached them:
- * compact took a few px off each of 30 rows while the band above them kept
- * its height. Two lengths in tokens.css move with density for this chrome:
- * `--dfp-list-chrome-y` is the header padding above, `--dfp-list-nav-y` is
- * the band under the controls here.
- *
- * Where the band actually comes from (common/base/_topic-list.scss,
- * 3.5.0.beta3): `.list-controls > .container > .navigation-container` is a
- * flex row with no margin of its own, and the `margin-bottom: var(--nav-space)`
- * sits on its ITEMS — `#navigation-bar`, `.navigation-controls` and, on a
- * category page, `.category-breadcrumb`. A flex item's margin is inside the
- * container's box, so a margin on the container or on `.list-controls` (the
- * first version of this rule) did not replace the band, it stacked a second
- * one under it — comfortable grew by a token instead of staying put. The
- * override has to land on the items, and it lands on all three because the
- * row is as tall as its tallest item: leaving the breadcrumb at `--nav-space`
- * would hold a category page's band at the stock height whatever the token
- * said. Nothing above the controls is touched — the space under the page
- * header is Discourse's `#main-outlet` padding and not a list concern. */
+ * Discourse puts this gap on each item, not the row, so all three are set. */
 html[data-dfp] .navigation-container #navigation-bar,
 html[data-dfp] .navigation-container .navigation-controls,
 html[data-dfp] .navigation-container .category-breadcrumb {

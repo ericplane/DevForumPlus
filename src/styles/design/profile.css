@@ -1,0 +1,669 @@
+/* Design language: profiles, user and group cards, group pages.
+ * Layout stays components/profile.css's; only the look changes here. */
+
+/* ── Hero ────────────────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .user-main .about {
+  background: var(--dfp-surface-1);
+  border-color: var(--dfp-stroke-emphasis);
+  border-radius: var(--dfp-r-md);
+}
+
+html[data-dfp][data-dfp-theme] .user-main .about::before {
+  content: none;
+}
+
+html[data-dfp][data-dfp-theme] .user-main .user-profile-avatar img.avatar {
+  border-radius: 50%;
+  box-shadow: none;
+}
+
+html[data-dfp][data-dfp-theme] .user-main .about .avatar-flair {
+  box-shadow: none;
+}
+
+/* BEM classes, not .full-name / .username: Discourse swaps those between the lines. */
+html[data-dfp][data-dfp-theme]
+  .user-main
+  .about
+  .details
+  .user-profile-names
+  .user-profile-names__primary {
+  color: var(--dfp-text);
+  font-size: calc(1.5rem * var(--dfp-font-scale));
+  font-weight: var(--dfp-fw-bold);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+html[data-dfp][data-dfp-theme]
+  .user-main
+  .about
+  .details
+  .user-profile-names
+  .user-profile-names__secondary {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-normal);
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+
+html[data-dfp][data-dfp-theme] .user-main .about .bio {
+  font-size: var(--dfp-fs-sm);
+  line-height: 1.4;
+}
+
+/* ── Profile chips (profile-info.ts) ──────────────────────────────────────
+ * Facts, so plain text rather than pills, the trust level included. */
+html[data-dfp][data-dfp-theme] .dfp-profile-chips {
+  gap: var(--dfp-s-1) var(--dfp-s-4);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-chip {
+  gap: var(--dfp-s-2);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-normal);
+  line-height: 1.4;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-chip__dot {
+  display: none;
+}
+
+/* Admin and Moderator are a status, so they stay a pill. */
+html[data-dfp][data-dfp-theme] .dfp-chip.dfp-chip--staff {
+  block-size: 24px;
+  box-sizing: border-box;
+  padding: 0 var(--dfp-s-2);
+  background: var(--dfp-staff-tint);
+  color: var(--dfp-staff);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  line-height: 1;
+}
+
+/* Link weight; these links sit outside base.css's running-text scope. */
+html[data-dfp][data-dfp-theme] .user-main .user-profile__location-and-website a {
+  font-weight: 500;
+}
+
+/* ── Actions ───────────────────────────────────────────────────────────────
+ * The border stays transparent so each button keeps its 36px box. */
+html[data-dfp][data-dfp-theme] .user-main .about > .details .controls .btn {
+  border-color: transparent;
+  border-radius: var(--dfp-r-sm);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+/* Equal-width actions (the notification button sits inside .select-kit). */
+html[data-dfp][data-dfp-theme] .user-main .about > .details .controls ul {
+  align-items: stretch;
+}
+
+html[data-dfp][data-dfp-theme] .user-main .about > .details .controls :is(li, .select-kit, .btn) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+html[data-dfp][data-dfp-theme] .user-main .about > .details .controls .btn {
+  justify-content: center;
+}
+
+/* Message: the component's colour rule hides the shared hover, so both are set here. */
+html[data-dfp][data-dfp-theme] .user-main .about > .details .controls .btn-primary {
+  background: var(--dfp-accent-strong);
+  color: var(--dfp-on-accent);
+}
+
+html[data-dfp][data-dfp-theme] .user-main .about > .details .controls .btn-primary:hover {
+  background: var(--dfp-accent-strong-hover);
+  color: var(--dfp-on-accent);
+}
+
+/* Notification level, Follow and Expand. */
+html[data-dfp][data-dfp-theme]
+  .user-main
+  .about
+  > .details
+  .controls
+  .btn:not(.btn-primary) {
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme]
+  .user-main
+  .about
+  > .details
+  .controls
+  .btn:not(.btn-primary):hover {
+  background: var(--dfp-shift-400);
+  color: var(--dfp-text);
+}
+
+/* Message when it can't be sent: a disabled standard button, not a faded primary. */
+html[data-dfp][data-dfp-theme]
+  .user-main
+  .about
+  > .details
+  .controls
+  .dfp-pm-unavailable
+  > .btn,
+html[data-dfp][data-dfp-theme]
+  .user-main
+  .about
+  > .details
+  .controls
+  .dfp-pm-unavailable
+  > .btn:hover {
+  background: var(--dfp-shift-200);
+  border-color: transparent;
+  color: var(--dfp-text-3);
+}
+
+/* ── Joined / Last post / Seen / Views strip ─────────────────────────────── */
+html[data-dfp][data-dfp-theme] .user-main .about > .details > .secondary {
+  border-block-start-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .user-main .about > .details > .secondary dl > div {
+  border-inline-start-color: var(--dfp-stroke-default);
+}
+
+/* Discourse's title case to sentence case: lowercase, then raise the first letter.
+ * Safe because no label here is a name or acronym. */
+html[data-dfp][data-dfp-theme] .user-main .about > .details > .secondary dt {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  letter-spacing: 0;
+  text-transform: lowercase;
+}
+
+html[data-dfp][data-dfp-theme] .user-main .about > .details > .secondary dt::first-letter {
+  text-transform: uppercase;
+}
+
+html[data-dfp][data-dfp-theme] .user-main .about > .details > .secondary dd {
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+/* ── Profile tabs ──────────────────────────────────────────────────────────
+ * No bold for the selected tab, which would shift the tabs after it. */
+html[data-dfp][data-dfp-theme] .user-navigation .nav-pills,
+html[data-dfp][data-dfp-theme] .user-navigation-secondary .nav-pills {
+  border-bottom-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .user-navigation .nav-pills > li > a,
+html[data-dfp][data-dfp-theme] .user-navigation-secondary .nav-pills > li > a {
+  position: relative;
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-normal);
+}
+
+html[data-dfp][data-dfp-theme] .user-navigation .nav-pills > li > a:hover,
+html[data-dfp][data-dfp-theme] .user-navigation .nav-pills > li > a.active,
+html[data-dfp][data-dfp-theme] .user-navigation-secondary .nav-pills > li > a:hover,
+html[data-dfp][data-dfp-theme] .user-navigation-secondary .nav-pills > li > a.active {
+  color: var(--dfp-text);
+  font-weight: var(--dfp-fw-normal);
+}
+
+/* The selected bar is redrawn in full so it doesn't depend on Discourse's placement. */
+html[data-dfp][data-dfp-theme] .user-navigation .nav-pills > li > a::after,
+html[data-dfp][data-dfp-theme] .user-navigation-secondary .nav-pills > li > a::after {
+  content: none;
+}
+
+html[data-dfp][data-dfp-theme] .user-navigation .nav-pills > li > a.active::after,
+html[data-dfp][data-dfp-theme] .user-navigation-secondary .nav-pills > li > a.active::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  inline-size: auto;
+  block-size: 2px;
+  background: var(--dfp-text);
+  border-radius: 0;
+  opacity: 1;
+  transform: none;
+}
+
+/* The preferences row. */
+html[data-dfp][data-dfp-theme] .user-navigation-secondary .nav-pills > li > a {
+  font-size: var(--dfp-fs-sm);
+}
+
+/* ── Stats ─────────────────────────────────────────────────────────────── */
+
+/* Section headings; the panel headings below outrank this on > h3. */
+html[data-dfp][data-dfp-theme] .user-content .stats-title,
+html[data-dfp][data-dfp-theme] .user-content .top-section > h3 {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-xl);
+  font-weight: var(--dfp-fw-bold);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  text-transform: none;
+}
+
+html[data-dfp][data-dfp-theme] .user-content .stats-section > ul,
+html[data-dfp][data-dfp-theme] .top-section.stats-section > ul {
+  border-color: var(--dfp-stroke-emphasis);
+  border-radius: var(--dfp-r-md);
+}
+
+html[data-dfp][data-dfp-theme] .user-content .stats-section > ul > li {
+  border-inline-end-color: var(--dfp-stroke-default);
+  border-block-end-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .user-content .user-stat .value,
+html[data-dfp][data-dfp-theme] .user-content .user-stat .number {
+  font-size: var(--dfp-fs-xl);
+  font-weight: var(--dfp-fw-bold);
+  line-height: 1.2;
+}
+
+/* Lowercase stays: each label finishes its figure ("2.6k days visited"). */
+html[data-dfp][data-dfp-theme] .user-content .user-stat .label {
+  color: var(--dfp-text-2);
+  font-weight: var(--dfp-fw-medium);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ── Summary panels: top replies, topics, links, users ─────────────────── */
+
+html[data-dfp][data-dfp-theme] .user-content .top-sub-section {
+  border-color: var(--dfp-stroke-emphasis);
+  border-radius: var(--dfp-r-md);
+}
+
+/* Title case to sentence case, as above; no heading here is a name or acronym. */
+html[data-dfp][data-dfp-theme] .user-content .top-sub-section > h3 {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-bold);
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: lowercase;
+  border-bottom-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .user-content .top-sub-section > h3::first-letter {
+  text-transform: uppercase;
+}
+
+html[data-dfp][data-dfp-theme] .user-content .top-sub-section li > a:not(.domain) {
+  color: var(--dfp-text);
+}
+
+/* Transparent, not removed, so the rows' avatar boxes keep their size. */
+html[data-dfp][data-dfp-theme] .user-content .summary-user-list img.avatar,
+html[data-dfp][data-dfp-theme] .user-stream img.avatar {
+  border-color: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .user-content .summary-user-list .name-line a {
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp][data-dfp-theme] .user-content .summary-user-list .name-line .name {
+  font-weight: var(--dfp-fw-bold);
+}
+
+/* ── Badges ────────────────────────────────────────────────────────────── */
+
+/* The edge holds still on hover; the fill steps up instead. */
+html[data-dfp][data-dfp-theme] .badge-group-list .badge-card,
+html[data-dfp][data-dfp-theme] .user-content .user-badge,
+html[data-dfp][data-dfp-theme] .badge-group-list .badge-card:hover,
+html[data-dfp][data-dfp-theme] .user-content .user-badge:hover {
+  border-color: var(--dfp-stroke-emphasis);
+}
+
+html[data-dfp][data-dfp-theme] .badge-group-list .badge-card:hover,
+html[data-dfp][data-dfp-theme] .user-content .user-badge:hover {
+  background: var(--dfp-card-hover);
+}
+
+html[data-dfp][data-dfp-theme] .badge-card .badge-info .badge-display-name,
+html[data-dfp][data-dfp-theme] .badge-card .badge-info h3 {
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .badge-card .badge-info .badge-info-item {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp][data-dfp-theme] .badge-card .favorite-btn {
+  border-radius: 50%;
+}
+
+html[data-dfp][data-dfp-theme] .badge-card .favorite-btn:hover {
+  background: var(--dfp-shift-200);
+}
+
+/* ── Activity stream ───────────────────────────────────────────────────── */
+
+html[data-dfp][data-dfp-theme] .user-stream .user-stream-item,
+html[data-dfp][data-dfp-theme] .user-stream-item {
+  border-color: var(--dfp-stroke-emphasis);
+  transition: background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .user-stream .user-stream-item:hover {
+  border-color: var(--dfp-stroke-emphasis);
+  background: var(--dfp-card-hover);
+}
+
+html[data-dfp][data-dfp-theme] .user-stream .user-stream-item .title,
+html[data-dfp][data-dfp-theme] .user-stream-item .title,
+html[data-dfp][data-dfp-theme] .post-list-item .stream-topic-title,
+html[data-dfp][data-dfp-theme] .post-list-item .stream-topic-title a {
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .post-list-item:hover .stream-topic-title a {
+  color: var(--dfp-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+html[data-dfp][data-dfp-theme] .user-stream .user-stream-item .excerpt,
+html[data-dfp][data-dfp-theme] .user-stream-item .excerpt,
+html[data-dfp][data-dfp-theme] .post-list-item .excerpt,
+html[data-dfp][data-dfp-theme] .post-list-item .excerpt .cooked {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+}
+
+/* ── Follows ───────────────────────────────────────────────────────────── */
+
+html[data-dfp][data-dfp-theme] .user-content .follow-container .user-info,
+html[data-dfp][data-dfp-theme] .user-content .follow-container .user-info:hover {
+  border-color: var(--dfp-stroke-emphasis);
+}
+
+/* ── Preferences ───────────────────────────────────────────────────────── */
+
+html[data-dfp][data-dfp-theme] .user-preferences .control-group,
+html[data-dfp][data-dfp-theme] .user-preferences fieldset.control-group {
+  border-color: var(--dfp-stroke-emphasis);
+}
+
+html[data-dfp][data-dfp-theme] .user-preferences .control-group > legend,
+html[data-dfp][data-dfp-theme] .user-preferences .control-label {
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+/* The bio editor. */
+html[data-dfp][data-dfp-theme] .user-preferences .d-editor-textarea-wrapper,
+html[data-dfp][data-dfp-theme] .user-preferences .d-editor-preview-wrapper {
+  background: transparent;
+  border-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .user-preferences .d-editor-button-bar {
+  border-bottom-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .user-preferences .auth-token {
+  border-block-start-color: var(--dfp-stroke-default);
+}
+
+/* The sticky save bar, solid rather than frosted. */
+html[data-dfp][data-dfp-theme] .user-preferences .save-button {
+  background: var(--dfp-bg);
+  backdrop-filter: none;
+  border-top-color: var(--dfp-stroke-default);
+}
+
+/* ── Empty states ────────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .user-content .empty-state,
+html[data-dfp][data-dfp-theme] .user-main .empty-state {
+  border: 1px solid var(--dfp-stroke-emphasis);
+  color: var(--dfp-text-2);
+}
+
+/* ── User and group cards ──────────────────────────────────────────────────
+ * hard.css rounds these with var(--dfp-r-lg) !important, so remap that token here. */
+html[data-dfp][data-dfp-theme] .user-card,
+html[data-dfp][data-dfp-theme] .group-card {
+  --dfp-r-lg: var(--dfp-r-sm);
+}
+
+/* background-color, not the shorthand, keeps the card's profile background image. */
+html[data-dfp][data-dfp-theme] .user-card.show,
+html[data-dfp][data-dfp-theme] .group-card.show {
+  background-color: var(--dfp-popover);
+  border-color: var(--dfp-popover-edge);
+  box-shadow: var(--dfp-e-3);
+}
+
+html[data-dfp][data-dfp-theme] .user-card .user-card-avatar img.avatar {
+  border-radius: 50%;
+}
+
+html[data-dfp][data-dfp-theme] .user-card .user-card-avatar .avatar-flair {
+  border-color: var(--dfp-popover);
+  box-shadow: none;
+}
+
+/* BEM classes again; the secondary rule comes last so it also wins on a .full-name. */
+html[data-dfp][data-dfp-theme] .user-card .names__primary,
+html[data-dfp][data-dfp-theme] .user-card .names .full-name {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-xl);
+  font-weight: var(--dfp-fw-bold);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+html[data-dfp][data-dfp-theme] .user-card .names__secondary,
+html[data-dfp][data-dfp-theme] .user-card .names .names__secondary {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-normal);
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+
+html[data-dfp][data-dfp-theme] .user-card .bio {
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp][data-dfp-theme] .user-card .user-card-metadata,
+html[data-dfp][data-dfp-theme] .user-card .metadata {
+  border-top-color: var(--dfp-stroke-default);
+}
+
+/* The component uppercases the whole <h3>, value included, so both are cleared. */
+html[data-dfp][data-dfp-theme] .user-card .metadata h3,
+html[data-dfp][data-dfp-theme] .user-card .metadata .desc {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html[data-dfp][data-dfp-theme] .user-card .metadata .desc {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+}
+
+html[data-dfp][data-dfp-theme] .user-card .metadata .value {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+/* Badges and "+N More" as filled chips. */
+html[data-dfp][data-dfp-theme] .user-card .user-badge,
+html[data-dfp][data-dfp-theme] .user-card .more-user-badges a,
+html[data-dfp][data-dfp-theme] .group-card .more-user-badges a {
+  background: var(--dfp-shift-300);
+  border: 1px solid transparent;
+  color: var(--dfp-text);
+  font-weight: var(--dfp-fw-medium);
+}
+
+html[data-dfp][data-dfp-theme] .user-card .user-badge:hover,
+html[data-dfp][data-dfp-theme] .user-card .more-user-badges a:hover,
+html[data-dfp][data-dfp-theme] .group-card .more-user-badges a:hover {
+  background: var(--dfp-shift-400);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+/* hard.css pins this button's fill transparent, so only its text and border change. */
+html[data-dfp][data-dfp-theme] .user-card .badge-section .show-badges,
+html[data-dfp][data-dfp-theme] .user-card .badge-section .btn,
+html[data-dfp][data-dfp-theme] .user-card .badge-section button {
+  border: 1px solid transparent;
+  color: var(--dfp-text-2);
+  font-weight: var(--dfp-fw-medium);
+}
+
+html[data-dfp][data-dfp-theme] .user-card .badge-section .show-badges:hover,
+html[data-dfp][data-dfp-theme] .user-card .badge-section .btn:hover,
+html[data-dfp][data-dfp-theme] .user-card .badge-section button:hover {
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+/* The card's actions, as on the profile. */
+html[data-dfp][data-dfp-theme] .user-card .usercard-controls .btn,
+html[data-dfp][data-dfp-theme] .user-card .usercard-controls li .btn {
+  border-radius: var(--dfp-r-sm);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .user-card .usercard-controls .btn-primary:hover {
+  background: color-mix(in srgb, var(--dfp-accent-strong), var(--dfp-on-accent) 8%);
+  color: var(--dfp-on-accent);
+}
+
+html[data-dfp][data-dfp-theme] .user-card .usercard-controls .btn:not(.btn-primary) {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .user-card .usercard-controls .btn:not(.btn-primary):hover {
+  background: var(--dfp-shift-400);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+/* ── Group chips (group-chips.css) ─────────────────────────────────────────
+ * The label's colour is set too: host rules claim every anchor inside them. */
+html[data-dfp][data-dfp-theme] .dfp-group-chip {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+  color: var(--dfp-text);
+  transition: background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-group-chip:hover {
+  background: var(--dfp-shift-400);
+  border-color: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-group-chip__name {
+  color: var(--dfp-text);
+}
+
+/* 24px in chip strips only; the byline chip stays small to keep the byline's height. */
+html[data-dfp][data-dfp-theme] .dfp-group-chips .dfp-group-chip {
+  box-sizing: border-box;
+  min-block-size: 24px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-group-chip--more {
+  border-style: solid;
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-group-chip--more:hover {
+  color: var(--dfp-text);
+}
+
+/* Restated: posts.css's .names a rule would outrank the component's byline size. */
+html[data-dfp][data-dfp-theme] .topic-meta-data .names .dfp-group-chip--byline {
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+}
+
+/* The 24px line centres the "Groups" label on the first row of chips. */
+html[data-dfp][data-dfp-theme] .card-content .dfp-card-groups__label {
+  margin-block-start: 0;
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  letter-spacing: 0;
+  line-height: 24px;
+  text-transform: none;
+}
+
+/* ── Group pages ───────────────────────────────────────────────────────── */
+
+html[data-dfp][data-dfp-theme] .group-details-container {
+  border-color: var(--dfp-stroke-emphasis);
+  border-radius: var(--dfp-r-md);
+}
+
+html[data-dfp][data-dfp-theme] .group-details-container .group-info-name {
+  font-size: calc(1.5rem * var(--dfp-font-scale));
+  font-weight: var(--dfp-fw-bold);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+/* The /g index cards reuse .group-info-name, so it is a card title here. */
+html[data-dfp][data-dfp-theme] .group-box .group-info-name {
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-bold);
+  line-height: var(--dfp-lh-snug);
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+html[data-dfp][data-dfp-theme] .group-box .group-info-details {
+  min-inline-size: 0;
+}
+
+/* One line with an ellipsis: a long handle has no spaces to wrap at. */
+html[data-dfp][data-dfp-theme] .group-box .group-info-mention-name {
+  max-inline-size: 100%;
+  overflow: hidden;
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-dfp][data-dfp-theme] .group-box :is(.group-description, .group-user-count) {
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp][data-dfp-theme] .group-bio {
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp][data-dfp-theme] .directory-table__cell--username .name-line .name {
+  font-weight: var(--dfp-fw-bold);
+}

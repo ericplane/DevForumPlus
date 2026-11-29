@@ -7,18 +7,7 @@ import {
 } from "../../src/core/registry";
 import type { ModuleId } from "../../src/core/settings-schema";
 
-/**
- * The work accounting, which is the whole reason `budgetMs` means anything.
- *
- * It used to mean nothing at all: the registry timed `install()`, every module's
- * install is a registration that returns in ~0ms, and so no module could ever
- * strike however slow it actually was. The self-disabling safety net — the thing
- * that justifies running fifteen features against a `-dev` Discourse — was
- * decorative for the life of the project.
- *
- * These assertions are the tripwire for that regression, because it is invisible
- * from the outside: everything looks fine when nothing ever strikes.
- */
+/** The registry's work accounting: modules are charged for their work, not install(). */
 
 let pass = 0;
 let fail = 0;
@@ -48,8 +37,7 @@ console.log("── work is charged after install, not during ──────
   registry.install({
     id: "code-intel",
     budgetMs: 50,
-    // A real module registers here and does its work later; this captures the
-    // owner exactly as decorate.ts and dom-watch.ts do.
+    // Captures the owner as decorate.ts and dom-watch.ts do; real work runs later.
     install: () => {
       seen = installingModule();
     },
@@ -129,11 +117,7 @@ console.log("\n── a module that throws is still recorded, and stops installi
 
 console.log("\n── the counter can reach 3: install no longer clears it ────────────────");
 
-/* Two sessions, with the persisted store played by `store`, exactly as the
- * isolated side keeps it: bump adds one, clear deletes the key. The old
- * install() cleared the key before a single ms had been charged, so this
- * sequence went 0 → 1 → (clear) → 1 forever and STRIKES_TO_DISABLE was
- * unreachable. */
+/* `store` persists strikes across sessions: bump adds one, clear deletes the key. */
 {
   resetRouteWork();
   const store: Partial<Record<ModuleId, number>> = {};
@@ -193,8 +177,7 @@ console.log("\n── the counter can reach 3: install no longer clears it ─�
     "snapshot() reports workMs from the meter, not from install",
   );
 
-  // The `rec.strikes === 0` guard in endRoute(): a clean route with nothing on
-  // record must not send a clear the isolated side would only have to ignore.
+  // A clean route with nothing on record sends no clear.
   charge("code-intel", 10);
   resetRouteWork();
   check(s2.cleared.length === 1, "a module with no strike on record never sends a needless clear");
@@ -221,10 +204,7 @@ console.log("\n── the counter can reach 3: install no longer clears it ─�
 
 console.log("\n── the route-close callback sees the closed route, not an empty meter ──");
 
-/* main-world.content.ts pushes diagnostics from this callback. It used to push
- * after resetRouteWork() returned, and a probe over the real registry showed
- * every route-end push at workMs 0 — the meter had already been cleared — so
- * the popup read "0 / N ms" for any route that ended without a strike. */
+/* main-world.content.ts pushes diagnostics from this callback, before the meter resets. */
 {
   resetRouteWork();
   const { registry, strikes, cleared } = build({ facepile: 1 });
@@ -265,6 +245,38 @@ console.log("\n── snapshot() carries the budget and the live work ───�
   check(rec?.budgetMs === 30, "the record carries budgetMs, so a reader can grade workMs");
   check(rec?.workMs === 12.3, "workMs is the charged total, to a tenth of a ms");
   check(rec?.installMs !== undefined && rec.installMs < 5, "installMs stays ~0 — a registration, not the work");
+}
+
+console.log("\n── rolling budgets distinguish long visits from expensive bursts ────");
+{
+  resetRouteWork();
+  const descriptor = Object.getOwnPropertyDescriptor(performance, "now");
+  let clock = 0;
+  Object.defineProperty(performance, "now", { configurable: true, value: () => clock });
+  try {
+    const { registry, strikes } = build();
+    registry.install({ id: "code-intel", budgetMs: 250, budgetWindowMs: 1000, install() {} });
+    charge("code-intel", 120);
+    clock = 1100; charge("code-intel", 120);
+    clock = 2200; charge("code-intel", 120);
+    check(strikes.length === 0, "360ms spread across a long visit does not strike a 250ms burst budget");
+    check(registry.snapshot()[0]?.workMs === 360 && registry.snapshot()[0]?.budgetWorkMs === 120, "diagnostics retain total work and distinguish the peak window");
+    clock = 2250; charge("code-intel", 120);
+    clock = 2300; charge("code-intel", 20);
+    check(strikes.length === 1 && strikes[0]?.ms === 260, "260ms within one second strikes and records the burst measurement");
+    charge("code-intel", 20);
+    check(strikes.length === 1, "a burst still earns at most one strike per route");
+    resetRouteWork();
+    check(registry.snapshot()[0]?.budgetWorkMs === 0, "route reset clears the peak and rolling samples");
+    charge("code-intel", 120);
+    check(strikes.length === 1, "previous-route samples cannot cause a strike on the next route");
+    charge("code-intel", NaN); charge("code-intel", -100);
+    check(registry.snapshot()[0]?.budgetWorkMs === 120, "invalid time values cannot poison a budget");
+  } finally {
+    if (descriptor) Object.defineProperty(performance, "now", descriptor);
+    else Reflect.deleteProperty(performance, "now");
+    resetRouteWork();
+  }
 }
 
 console.log(`\n${fail === 0 ? "ALL PASS" : fail + " FAILING"} (${pass}/${pass + fail} checks)`);

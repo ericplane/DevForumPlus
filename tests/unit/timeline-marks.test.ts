@@ -2,6 +2,7 @@ import {
   counterTotal,
   fromPayload,
   isStaffPost,
+  keyReplyLabel,
   marksFrom,
   postHref,
   projectIds,
@@ -9,23 +10,13 @@ import {
   tickHref,
   tickPercent,
   tickTitle,
+  timelineMarks,
 } from "../../src/discourse/modules/timeline-marks";
-import type { TopicPayload, TopicPost } from "../../src/discourse/topic-data";
+import { acceptedAnswers, primeTopic, type TopicPayload, type TopicPost } from "../../src/discourse/topic-data";
+import { parseHTML } from "linkedom";
+import type { PluginApi } from "../../src/discourse/types";
 
-/**
- * The position math under the timeline ticks, and the model they are drawn
- * from.
- *
- * A tick is a claim — "a staff reply is HERE" — made on a rail the reader
- * trusts to be the whole topic, so a tick in the wrong place is worse than no
- * tick. The mapping is Discourse's own (first post at 0, last at 1, `index /
- * total` between) and the property that matters is checked directly: wherever
- * the handle stops for post N, the tick for N is inside it. The rest is the
- * reading of the counter the total comes from, the href a tick points at, the
- * rule for a post that is two things at once, and the two pure reads behind
- * the filtered request: who the payload says to ask for, and where an id the
- * filter returned sits in the unfiltered stream.
- */
+/** The timeline ticks: their position math and the model they are drawn from. */
 
 let pass = 0;
 let fail = 0;
@@ -47,10 +38,8 @@ eq(tickPercent(5, 0), 0, "no total, any post: still a number in range");
 check(!Number.isNaN(tickPercent(NaN, 10)) && tickPercent(NaN, 10) === 0, "a NaN post number answers 0");
 
 {
-  /* The invariant the layout rests on. Discourse's handle is 50px tall and
-   * its top edge sits at pct × (height − 50); the tick is drawn at pct × height.
-   * For every post of a topic, at the rail's smallest and largest heights
-   * (interactive.css: 170..300px), the tick must fall within the handle. */
+  /* The 50px handle's top sits at pct × (height − 50) and the tick at pct × height;
+   * at rail heights of 170 and 300px, every tick must fall inside the handle. */
   const SCROLLER = 50;
   let inside = true;
   for (const height of [170, 300]) {
@@ -85,6 +74,10 @@ eq(postHref("", 4301387, 1), "/t/4301387/1", "an empty slug is no slug");
 eq(postHref(null, 12, 3), "/t/12/3", "null slug");
 
 console.log("── tickHref ──────────────────────────────────────────────────────");
+eq(keyReplyLabel({ n: 17, kinds: ["solved", "staff"], who: "Builder" }),
+  "Solution · #17 · Builder", "key replies identify the accepted solution and author");
+eq(keyReplyLabel({ n: 300, id: 987654, kinds: ["staff"], who: null }),
+  "Staff reply · position 300", "projected key replies do not claim a verified post number");
 eq(tickHref("a-slug", 4301387, { n: 42, kinds: ["staff"], who: null }),
   "/t/a-slug/4301387/42", "a numbered mark links by number");
 eq(tickHref("a-slug", 4301387, { n: 300, id: 987654, kinds: ["staff"], who: null }),
@@ -128,15 +121,12 @@ console.log("── marksFrom ────────────────�
   eq(marks.length, 0, "post numbers below 1 and NaN are refused");
 }
 {
-  // Staff whose name the DOM could not read: the entry is kept, the name falls
-  // through to the names map, then to nothing.
+  // A staff name the DOM couldn't read falls back to the names map, then to nothing.
   const marks = marksFrom({ solved: null, staff: new Map([[8, ""]]), names: new Map([[8, "seen_later"]]) });
   eq(marks[0]?.who, "seen_later", "an empty staff name defers to the names map");
 }
 {
-  // Projected: a staff post past the filtered window, known by id and stream
-  // position only, drawn as a staff tick at that position with the id kept
-  // for the href.
+  // A staff post past the filtered window, known only by id and stream position.
   const marks = marksFrom({
     solved: 17,
     staff: new Map([[4, "Cactus_Cat"]]),
@@ -244,6 +234,26 @@ console.log("── fromPayload ────────────────
   eq(facts.slug, null, "no slug, no guess");
   eq(facts.filterNames.length, 0, "nobody to filter for");
 }
+{
+  /* Newer Discourse sends the accepted answer as a list of posts, not a single key. */
+  const window = [{ id: 1, post_number: 1, reply_to_post_number: null, username: "op" }];
+  const answer = { id: 15092423, post_number: 13, username: "BogomSPb", name: "Bogom", cooked: "<p>Yes.</p>", topic_id: 5004850 };
+  const facts = fromPayload({ id: 5004850, posts_count: 14, accepted_answers: [answer], post_stream: { posts: window } } as TopicPayload);
+  eq(facts.solved, 13, "accepted_answers: the solution's number, read from the list");
+  eq(facts.names.get(13), "BogomSPb", "…and its poster, though the window does not hold the post");
+
+  const several = fromPayload({
+    id: 2, posts_count: 30, accepted_answers: [{ post_number: 9, username: "first" }, { post_number: 21, username: "second" }],
+    post_stream: { posts: window },
+  });
+  eq(facts.solved !== null && several.solved, 9, "several accepted answers: the first is the tick");
+
+  eq(acceptedAnswers({ accepted_answers: [] }).length, 0, "an empty list: unsolved");
+  eq(acceptedAnswers({ accepted_answers: [{ post_number: 0 }, { username: "nobody" }, null] as never }).length, 0, "entries naming no post are dropped");
+  eq(acceptedAnswers({ accepted_answer: { post_number: 17 } })[0]?.post_number, 17, "the singular shape still reads");
+  eq(acceptedAnswers({ accepted_answer: { post_number: 17 }, accepted_answers: [{ post_number: 3 }] })[0]?.post_number, 3, "both present: the list is the current one");
+  eq(acceptedAnswers(null).length, 0, "no payload: no answers, no throw");
+}
 
 console.log("── tickTitle ─────────────────────────────────────────────────────");
 eq(tickTitle({ n: 42, kinds: ["staff"], who: "Bluff_006" }), "#42 · Bluff_006 · staff", "staff");
@@ -268,6 +278,76 @@ check(!isStaffPost(post({ staff: true, post_type: 3 })), "a moderator's own smal
 check(!isStaffPost(post({ staff: true, admin: true, username: "system" })), "`system` is refused whatever the type");
 check(isStaffPost(post({ staff: true, post_type: 2 })), "a moderator action (type 2, close-with-message) renders as a post and stays staff");
 check(isStaffPost(post({ primary_group_name: "Roblox_Staff", post_type: 4 })), "a whisper by staff is still a staff post");
+
+console.log("── key replies on a narrow topic ──────────────────────────────────");
+{
+  const { document, window } = parseHTML('<!doctype html><html><body><div class="topic-navigation with-topic-progress"><div id="topic-progress-wrapper"></div></div></body></html>');
+  let sync = () => {};
+  const location = { pathname: "/t/long/7101/3" };
+  const pending: Array<(value: unknown) => void> = [];
+  let requests = 0;
+  Object.assign(globalThis, {
+    document, window, location, Node: window.Node,
+    MutationObserver: class { observe() {} disconnect() {} },
+    requestAnimationFrame: () => 0,
+    fetch: () => { requests++; return new Promise((resolve) => pending.push(resolve)); },
+  });
+  const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  const long = (id: number) => ({
+    id, slug: "long", posts_count: 5, accepted_answer: { post_number: 2, username: "Solver" },
+    details: { participants: [{ username: "Employee", primary_group_name: "Roblox_Staff" }] },
+    post_stream: { stream: [101, 102, 103, 104, 105], posts: [{ id: 101, post_number: 1, username: "Author" }] },
+  });
+  primeTopic(7101, JSON.stringify(long(7101)));
+  timelineMarks({ onPageChange(callback: () => void) { sync = callback; } } as unknown as PluginApi).install();
+  eq(document.querySelector(".dfp-key-replies p")?.textContent, "Finding key replies…", "loading uses one short note");
+  eq(document.querySelector(".dfp-key-replies ul"), null, "loading does not mount an empty list");
+  await flush();
+  check(document.querySelector(".dfp-key-replies") !== null, "key replies mount beside the progress pill without a rail");
+  eq(document.querySelector(".dfp-key-replies p")?.textContent, "Staff list may be incomplete.", "partial staff coverage is stated concisely");
+  eq(document.querySelectorAll(".dfp-key-reply").length, 1, "the accepted solution is available before the filtered response");
+  eq(requests, 1, "the menu reuses the existing one filtered request");
+  pending.shift()?.({ ok: true, json: async () => ({ post_stream: {
+    posts: [{ id: 104, post_number: 4, username: "Employee", staff: true }], stream: [104, 105],
+  } }) });
+  await flush();
+  const links = [...document.querySelectorAll<HTMLAnchorElement>(".dfp-key-reply")];
+  eq(links.length, 3, "solution, known staff post and projected staff post share one list");
+  eq(links[2]?.getAttribute("href"), "/p/105", "a projected reply keeps the server-resolved post-id link");
+  check(links[2]?.textContent?.includes("position 5") === true, "projected labels identify a position rather than inventing a post number");
+  eq(links[2]?.getAttribute("aria-label"), links[2]?.textContent, "the spoken label keeps the reply facts without the decorative chevron");
+  eq(document.querySelectorAll(".dfp-timeline-mark").length, 0, "no timeline is required for the list");
+  const section = document.querySelector(".dfp-key-replies");
+  for (let i = 0; i < 5; i++) sync();
+  eq(document.querySelector(".dfp-key-replies"), section, "steady-state sync retains the section");
+  eq(document.querySelectorAll(".dfp-key-reply")[2], links[2], "steady-state sync retains its links and focus targets");
+  eq(requests, 1, "steady-state sync requests no more staff data");
+
+  primeTopic(7103, JSON.stringify(long(7103)));
+  location.pathname = "/t/long/7103/3"; sync(); await flush();
+  eq(requests, 2, "another long topic gets its own existing filtered request");
+  primeTopic(7104, JSON.stringify({ id: 7104, posts_count: 1, post_stream: { posts: [{ id: 401, post_number: 1, username: "Author" }] } }));
+  location.pathname = "/t/short/7104/1"; sync(); await flush();
+  pending.shift()?.({ ok: true, json: async () => ({ post_stream: {
+    posts: [{ id: 104, post_number: 4, username: "OldEmployee", staff: true }], stream: [104, 105],
+  } }) });
+  await flush();
+  eq(document.querySelectorAll(".dfp-key-reply").length, 0, "a stale filtered response cannot add links to another topic");
+  eq(document.querySelector(".dfp-key-replies p")?.textContent, "No key replies found so far.", "an empty known list uses one useful sentence");
+  eq(document.querySelector(".dfp-key-replies ul"), null, "an empty state does not create a list with a placeholder item");
+  const partialEmpty = { ...long(7105), accepted_answer: null, details: { participants: [] } };
+  primeTopic(7105, JSON.stringify(partialEmpty));
+  location.pathname = "/t/long/7105/3"; sync(); await flush();
+  eq(document.querySelector(".dfp-key-replies p")?.textContent, "No key replies found so far.", "partial empty coverage does not claim the topic has no key replies");
+  eq(document.querySelector(".dfp-key-replies")?.children.length, 2, "partial empty coverage has only the heading and one note");
+  primeTopic(7106, JSON.stringify({ id: 7106, posts_count: 1, post_stream: { posts: [{ id: 601, post_number: 1, username: "Employee", staff: true }] } }));
+  location.pathname = "/t/short/7106/1"; sync(); await flush();
+  eq(document.querySelectorAll(".dfp-key-reply").length, 1, "a complete topic keeps its discovered staff link");
+  eq(document.querySelector(".dfp-key-replies p"), null, "a complete populated list needs no explanatory paragraph");
+  location.pathname = "/latest"; sync();
+  eq(document.querySelector(".dfp-key-replies"), null, "leaving a topic removes its key replies");
+  eq(document.querySelector(".dfp-topic-toggles"), null, "an otherwise empty Reading disclosure is cleaned up");
+}
 
 console.log("");
 if (fail > 0) {

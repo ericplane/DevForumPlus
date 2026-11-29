@@ -1,21 +1,6 @@
 import { dropTitle, whyParts } from "../../src/isolated/docs-card";
 
-/**
- * The deprecation card's reason text, and which native tooltips it replaces.
- *
- * `data-dfp-why` is written by code-intel from the rules file and may carry
- * backtick spans — "`wait()` throttles at 30 Hz" — which the card sets as
- * <code>. The split is the one place that text is interpreted at all, so the
- * cases here are the ones that would otherwise end up as innerHTML in a lesser
- * design: markup-looking prose, a stray backtick, an empty pair. Every part
- * has to come back as a plain string with its `code` bit and nothing else.
- *
- * `dropTitle` is the other decision: a mark or chip arrives with the same
- * message as a native `title`, and the browser's tooltip opened on top of the
- * card a second after it. The attribute goes only where the card will speak
- * instead — a mark with nothing to say keeps its tooltip, and a docs link's
- * `title` is code-intel's to drop, not this module's.
- */
+/** The deprecation card's reason text, and which native tooltips it replaces. */
 
 let pass = 0;
 let fail = 0;

@@ -4,50 +4,14 @@ import { getCurrentTopic, topicIdFromPath, type TopicPayload } from "../topic-da
 import { onDomChange } from "../dom-watch";
 import { mountTopicToggle } from "../topic-toggles";
 
-/**
- * Thread view (PLAN.md §7.3 #13).
- *
- * "Discourse's flat stream with '1 Reply' links makes long technical debates
- * unfollowable. Build the reply graph from `reply_to_post_number`; render an
- * indented, collapsible tree. Toggle back to flat anytime."
- *
- * ── Why this indents rather than re-orders ──────────────────────────────────
- * A literal tree means moving each reply to sit under its parent. The post
- * stream is Ember-owned and virtualised: it re-renders on scroll, on reply, on
- * like, and it lazy-loads posts that are not in the DOM yet. Reordering it
- * means fighting that on every one of those events, and losing whenever the
- * user scrolls far enough for Discourse to recycle a node.
- *
- * The alternative — rendering our own tree and hiding `.post-stream` — means
- * re-inserting untrusted post HTML and forfeiting every control Discourse binds
- * to a post: reply, like, flag, edit, permalinks, lazy images, and DFP's own
- * code intelligence.
- *
- * So this keeps the stream exactly as Discourse renders it and adds the one
- * thing it is missing: **depth**. Each post gets `--dfp-depth` and a rail, so a
- * reply-to-a-reply is visibly subordinate and you can see the shape of a debate
- * while scrolling it. Chronological order is retained, which is also what makes
- * "1 Reply" links, permalinks, and find-in-page keep working.
- *
- * What is deliberately NOT attempted: moving posts, collapsing subtrees (a
- * subtree is not contiguous in chronological order, so "collapse" would hide
- * scattered posts), and any claim to be a real tree. The toggle turns the rails
- * off, and the DOM is untouched either way.
- * ───────────────────────────────────────────────────────────────────────────
- */
+// Thread view: indents posts by reply depth via `--dfp-depth`, never moving them,
+// since Ember owns and recycles the post stream.
 
 const ROOT_FLAG = "data-dfp-threaded";
 const DEPTH_VAR = "--dfp-depth";
 const MAX_DEPTH = 6;
 
-/**
- * Depth from a reply graph, given whatever slice of it we have.
- *
- * `reply_to_post_number` is null for a top-level post. Depth is hops to a root,
- * capped so a 40-deep argument does not indent off the screen. A parent we have
- * not seen is treated as a root — the alternative is indenting by a number we
- * cannot know, which would visibly jump once the rest of the stream loads.
- */
+/** Depth by post number, capped; a parent not seen yet counts as a root. */
 export function depthsFrom(parent: ReadonlyMap<number, number | null>): Map<number, number> {
   const depth = new Map<number, number>();
   const resolve = (n: number, seen = 0): number => {
@@ -66,7 +30,7 @@ export function depthsFrom(parent: ReadonlyMap<number, number | null>): Map<numb
   return depth;
 }
 
-/** Kept for the unit test and for building the initial map from a payload. */
+/** Kept for the unit test; the runtime uses depthsFrom. */
 export function depthMap(topic: TopicPayload): Map<number, number> {
   return depthsFrom(parentsFrom(topic));
 }
@@ -79,22 +43,7 @@ export function parentsFrom(topic: TopicPayload): Map<number, number | null> {
   return parent;
 }
 
-/**
- * Paint depth, and collect the posts we have no reply data for.
- *
- * ── Why this has to fetch at all ────────────────────────────────────────────
- * The first `/t/{id}.json` carries only a window. Measured on a real 198-post
- * announcement: **20 posts loaded, 178 not**. Building the graph once from that
- * payload meant 90% of the thread rendered at depth 0 — flat, and confidently
- * wrong, on exactly the long threads this feature exists for.
- *
- * Every rendered article carries `data-post-id`, the database id, so the posts
- * on screen can be asked for by name. `/t/{id}/posts.json?post_ids[]=…` returns
- * them with `reply_to_post_number` — 40 kB for 20 posts against 57 kB for the
- * equivalent `?post_number=` window, and it fetches exactly what is visible
- * rather than a window that may not line up with it.
- * ───────────────────────────────────────────────────────────────────────────
- */
+/** Paints depth; returns database ids of on-screen posts with no reply data yet. */
 function paint(depth: Map<number, number>): number[] {
   const unknown: number[] = [];
   for (const article of document.querySelectorAll<HTMLElement>("article[id^='post_']")) {
@@ -106,9 +55,7 @@ function paint(depth: Map<number, number>): number[] {
     if (!parents.has(num)) {
       const dbId = Number(article.getAttribute("data-post-id"));
       if (Number.isFinite(dbId) && dbId > 0 && !inFlight.has(dbId)) unknown.push(dbId);
-      // Leave it unindented rather than guessing; it settles when the fetch
-      // lands, which is one frame of flat rather than a wrong indent that
-      // later jumps.
+      // Flat until its reply data lands, rather than a guessed indent that later jumps.
       host.style.removeProperty(DEPTH_VAR);
       continue;
     }
@@ -125,12 +72,7 @@ const inFlight = new Set<number>();
 let parents: Map<number, number | null> = new Map();
 let fetchQueued = false;
 
-/**
- * Fetch reply data for posts that have scrolled into view.
- *
- * Batched and capped: Discourse pages in twenties, so a cap of 60 covers a fast
- * scroll without ever turning into a request for the whole topic.
- */
+/** Fetches reply data for on-screen posts the first payload's window didn't cover. */
 async function fetchMissing(ids: number[]): Promise<void> {
   const id = topicIdFromPath(location.pathname);
   if (id === null || !ids.length) return;
@@ -143,7 +85,7 @@ async function fetchMissing(ids: number[]): Promise<void> {
     credentials: "same-origin",
   }).catch(() => null);
   if (!res?.ok) {
-    // Let a failed batch be retried rather than poisoning those ids forever.
+    // Let a failed batch be retried.
     for (const d of batch) inFlight.delete(d);
     return;
   }
@@ -152,8 +94,7 @@ async function fetchMissing(ids: number[]): Promise<void> {
   } | null;
   const posts = data?.post_stream?.posts ?? [];
   if (!posts.length) return;
-  // A route change while the request was in flight must not paint this topic's
-  // graph onto another one.
+  // The route may have changed while the request was in flight.
   if (topicIdFromPath(location.pathname) !== id) return;
 
   for (const p of posts) parents.set(p.post_number, p.reply_to_post_number ?? null);
@@ -167,7 +108,6 @@ function clearPaint(): void {
   }
 }
 
-/* `depthMap` is retained for the unit test; the runtime path uses depthsFrom. */
 void depthMap;
 
 let enabled = false;
@@ -178,8 +118,7 @@ function apply(): void {
   if (!enabled) return;
   const missing = paint(depth);
   if (!missing.length || fetchQueued) return;
-  /* Coalesced to one request per frame: a fast scroll fires many mutations and
-   * each would otherwise start its own batch for overlapping posts. */
+  // One request per frame, not one per mutation.
   fetchQueued = true;
   requestAnimationFrame(() => {
     fetchQueued = false;
@@ -202,13 +141,7 @@ async function load(): Promise<void> {
     return;
   }
 
-  /* Invalidate BEFORE the await, not after.
-   *
-   * The observer keeps calling apply() while the new topic's payload is in
-   * flight, and post numbers are per-topic — every topic has a #1, #2, #3. So
-   * a map left over from the previous topic gets painted onto this one,
-   * indenting posts by a completely unrelated thread's shape until the fetch
-   * lands, and forever if it fails. */
+  // Clear before the await: passes keep running, and post numbers repeat across topics.
   currentTopic = id;
   parents = new Map();
   depth = new Map();
@@ -216,7 +149,6 @@ async function load(): Promise<void> {
   clearPaint();
 
   const topic = await getCurrentTopic();
-  // A newer navigation already claimed `currentTopic`; this response is stale.
   if (!topic || currentTopic !== id) return;
   parents = parentsFrom(topic);
   depth = depthsFrom(parents);
@@ -229,8 +161,7 @@ function setEnabled(on: boolean): void {
   try {
     localStorage.setItem("dfp:thread-view", on ? "1" : "0");
   } catch {
-    // Private mode or a blocked storage partition — the toggle still works for
-    // this page, it just will not be remembered.
+    // Storage blocked: the toggle still works, it just isn't remembered.
   }
   if (on) void load();
   else clearPaint();
@@ -244,18 +175,7 @@ function syncButton(): void {
   btn.title = enabled ? "Show replies flat" : "Show reply depth";
 }
 
-/**
- * Where the toggle goes is topic-toggles.ts's decision, shared with op-pin and
- * quiet-replies: the timeline rail while there is one, a DFP cluster beside
- * the progress pill when the rail has collapsed, the footer last. The reason
- * the footer is last — it does not exist until the end of the stream,
- * verified at reply #122 of 9,163 — is written up there once rather than
- * three times.
- *
- * `syncButton` runs on every pass, not only on creation, because the helper
- * may have re-homed an existing button; its writes are compare-free attribute
- * sets, which the childList observer behind `onDomChange` does not see.
- */
+/** syncButton runs every pass, since the helper may have re-homed an existing button. */
 function mountToggle(): void {
   mountTopicToggle("dfp-thread-toggle", "Thread view", () => setEnabled(!enabled));
   syncButton();
@@ -279,16 +199,7 @@ export function threadView(api: PluginApi): DfpModule {
         void load();
       });
 
-      /* Posts arrive as you scroll, and Ember re-renders the stream on reply
-       * and like. Rather than re-fetching, repaint from the depth map we
-       * already have — it is a style write per post and idempotent.
-       *
-       * Coalesced to one repaint per frame. Discourse mutates the DOM
-       * constantly (timeline, relative dates, lazy images), and repainting
-       * every post on every mutation record would burn a frame's budget doing
-       * the same work dozens of times. `childList` only, deliberately: `apply`
-       * writes inline styles, so observing attributes here would make this
-       * observer trigger itself. */
+      // Posts load and re-render without a route change, so repaint each pass.
       onDomChange(() => {
         mountToggle();
         apply();

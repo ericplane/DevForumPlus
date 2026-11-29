@@ -1,28 +1,5 @@
 {
-  "_comment": [
-    "Idioms the API dump cannot express.",
-    "",
-    "The dump marks deprecated *classes and members* with a Tags entry, which is",
-    "authoritative and machine-readable. What it does not encode is the thing that",
-    "actually hurts people on this forum: global functions that still work but are",
-    "the wrong answer (wait, spawn, delay), and replacements \u2014 the dump has no",
-    "PreferredDescriptorName anywhere, verified against the live file.",
-    "",
-    "So the dump supplies WHAT is deprecated and this file supplies WHY IT MATTERS",
-    "and WHAT TO USE INSTEAD. Entries here also override the dump's severity.",
-    "",
-    "severity: 'error'   \u2014 actively harmful or removed",
-    "          'warn'    \u2014 deprecated, has a direct replacement",
-    "          'info'    \u2014 legacy style, still functional",
-    "",
-    "access: 'method'   \u2014 only flag after ':' (a call like event:wait())",
-    "        'property' \u2014 only flag after '.'",
-    "        omitted    \u2014 either. Dump-derived entries default to this.",
-    "",
-    "This distinction is load-bearing. Without it `task.wait(1)` \u2014 the *correct*",
-    "modern API \u2014 was flagged as the legacy `event:wait()` alias, which would have",
-    "told people the right answer was wrong. Caught by tests/unit/detect.test.ts."
-  ],
+  "_comment": ["Replacements and reasons the API dump lacks; an entry here overrides the dump's severity."],
   "globals": {
     "wait": {
       "replacement": "task.wait()",

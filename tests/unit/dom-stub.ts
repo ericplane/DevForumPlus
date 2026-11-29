@@ -1,36 +1,5 @@
-/**
- * A DOM small enough to run `code-intel.ts` against, and no smaller.
- *
- * `isLuauBlock` and `renderBlock` are module-private, and should stay that way —
- * they are not API. But the block sniff is where the audit's worst finding lived
- * (the alternation that reduced to `/\bend\b/` and painted SQL, Python and
- * English prose as Luau), and `renderBlock` is what puts the nested spans inside
- * a `.dfp-dep` mark. Testing either through a copy of the logic tests the copy.
- * So the tests drive the module's real entry point instead, and this is what
- * that needs: elements that answer `className` and `textContent`, a `document`
- * that makes nodes, and a serialiser.
- *
- * ~200 lines against jsdom's ~3 MB, and a dependency-free `npm test` is worth
- * keeping. It also has to serialise for `tests/visual/fixture.html`, which jsdom
- * would have needed anyway.
- *
- * This is not a general-purpose DOM. It implements exactly the calls
- * code-intel.ts makes; anything new it starts calling is `undefined` here and
- * throws, which is the intended failure — see the note on `renderCodeBlock`
- * about where those throws surface. The findings note grew listeners, a roving
- * `tabIndex` and layout reads (`offsetTop`, `clientHeight`), so the stub grew
- * the same: listeners are recorded and fired by hand, and the layout numbers
- * are plain fields a test sets before it asks.
- *
- * `children` is elements only and `childNodes` is everything, as in the DOM.
- * They were one array for a long time, and the preview guard's loop over
- * `children` — whose whole point is that a text-only render has none — would
- * have met a text node here and thrown on `.className`, testing the stub
- * rather than the guard. The MutationObserver is likewise a recorder, not a
- * no-op: what the preview path does with its observer (`takeRecords` after a
- * pass, `disconnect` on detach) is the fix for a timer loop, and a stub that
- * swallowed those calls could not say whether they were made.
- */
+/** A DOM just big enough to run code-intel.ts through its real entry point.
+ * It has only the calls code-intel makes; anything else is undefined and throws. */
 
 import type { PluginApi } from "../../src/discourse/types";
 import { codeIntel } from "../../src/discourse/modules/code-intel";
@@ -54,7 +23,6 @@ class DFragment {
   }
 }
 
-/** The element `focus()` was last called on; `null` until then. */
 let focused: DElement | null = null;
 export function activeElement(): DElement | null {
   return focused;
@@ -67,15 +35,12 @@ export class DElement {
   readonly listeners = new Map<string, Listener[]>();
   childNodes: Node[] = [];
   parentElement: DElement | null = null;
-  /* Layout, for `syncFold`. A real browser answers from geometry; here a test
-   * writes the numbers it wants to reason about. Zero is what a decorator
-   * pass would read in a browser too. */
+  /* Layout for syncFold; tests set these numbers by hand. */
   offsetTop = 0;
   offsetHeight = 0;
   clientHeight = 0;
-  /** Set by `scrollIntoView`, so a test can see a chip reached its mark. */
   scrolled = false;
-  /** Writable, so a test can close the composer under a pending preview timer. */
+  /** Writable, so a test can detach the preview before its timer fires. */
   isConnected = true;
 
   constructor(tag: string) {
@@ -119,8 +84,7 @@ export class DElement {
     this.childNodes = v === "" ? [] : [new DText(v)];
   }
 
-  // `href`/`target`/`rel`/`title`/`type`/`tabIndex` are set as properties but
-  // have to serialise as attributes, so they are the same storage.
+  // These properties serialise as attributes, so they live in attrs.
   get href(): string { return this.attrs.get("href") ?? ""; }
   set href(v: string) { this.attrs.set("href", v); }
   get target(): string { return this.attrs.get("target") ?? ""; }
@@ -138,7 +102,7 @@ export class DElement {
   getAttribute(k: string): string | null { return this.attrs.get(k) ?? null; }
   hasAttribute(k: string): boolean { return this.attrs.has(k); }
 
-  /** Element children only — what `for (const c of el.children)` walks in a browser. */
+  /** Element children only, as in a browser. */
   get children(): DElement[] {
     return this.childNodes.filter((c): c is DElement => c instanceof DElement);
   }
@@ -185,8 +149,7 @@ export class DElement {
     this.parentElement = null;
   }
 
-  /** Tag and `.class` selectors with the `>` combinator — `pre > code` is the
-   *  only compound one code-intel.ts uses, and matching it honestly is three lines. */
+  /** Tag and `.class` selectors, with the `>` combinator. */
   querySelectorAll(selector: string): DElement[] {
     const steps = selector.split(">").map((s) => s.trim());
     const last = steps[steps.length - 1]!;
@@ -228,9 +191,7 @@ export class DElement {
     this.listeners.set(type, list);
   }
 
-  /** Deliver an event here and up the ancestor chain, `target` fixed on this
-   *  element — the note delegates its keydown to itself and reads `e.target`
-   *  to find the chip, so a stub that did not bubble would test nothing. */
+  /** Fires here and up the ancestors, since the note delegates its keydown. */
   fire(type: string, event: Record<string, unknown> = {}): void {
     const ev = { type, target: this, preventDefault: () => undefined, ...event };
     for (let cur: DElement | null = this; cur; cur = cur.parentElement) {
@@ -263,7 +224,7 @@ const escapeText = (s: string): string => s.replace(/[&<>]/g, (c) => ESCAPES[c]!
 const escapeAttr = (s: string): string => s.replace(/[&<>"]/g, (c) => ESCAPES[c]!);
 const kebab = (s: string): string => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
-/** Serialise back to HTML — this is what lands in the visual fixture. */
+/** Serialise back to HTML, as pasted into the visual fixture. */
 export function serialize(node: Node): string {
   if (node instanceof DText) return escapeText(node.data);
   const attrs: string[] = [];
@@ -280,25 +241,18 @@ function installDom(): void {
     createElement: (t: string) => new DElement(t),
     createTextNode: (t: string) => new DText(t),
     createDocumentFragment: () => new DFragment(),
-    // `decorate.ts` sweeps `.cooked` on a timer. The tests hand the decorator
-    // their own root, so the sweep must find nothing rather than double-visit.
+    // decorate.ts sweeps .cooked on a timer; finding nothing avoids a double visit.
     querySelectorAll: () => [] as DElement[],
   };
   g["requestAnimationFrame"] = () => 0;
-  /* The preview path watches its element for hljs's late rewrite, drains the
-   * observer after its own render and disconnects it once the preview is
-   * gone. Nothing mutates asynchronously here — the tests re-run the pass by
-   * hand where a mutation would have — so the observer only records what was
-   * asked of it, for the tests that check it was. */
+  /* The observer only records calls; tests re-run passes by hand instead. */
   g["MutationObserver"] = StubObserver;
 }
 
-/** What the preview path did with its MutationObserver, per target. */
 export class StubObserver {
   static readonly all: StubObserver[] = [];
   target: unknown = null;
   disconnected = false;
-  /** `takeRecords()` calls — one per pass, if the pass drains its own mutation. */
   drained = 0;
 
   constructor(readonly callback: () => void) {
@@ -316,14 +270,12 @@ export class StubObserver {
   }
 }
 
-/** The observer the preview path installed on `target`, if it installed one. */
 export function observerFor(target: DElement): StubObserver | undefined {
   return StubObserver.all.find((o) => o.target === target);
 }
 
 const decorators = new Map<string, (el: DElement) => void>();
 
-/** `codeIntel().install()` once, keeping every decorator it registers by id. */
 function installOnce(): void {
   if (decorators.size) return;
   installDom();
@@ -336,7 +288,6 @@ function installOnce(): void {
   if (!decorators.size) throw new Error("code-intel registered no decorator");
 }
 
-/** The stream decorator — what runs over every `.cooked` post. */
 function getDecorator(): (el: DElement) => void {
   installOnce();
   const fn = decorators.get("dfp-code-intel");
@@ -344,7 +295,6 @@ function getDecorator(): (el: DElement) => void {
   return fn;
 }
 
-/** The composer-preview decorator, registered without `onlyStream`. */
 export function getPreviewDecorator(): (el: DElement) => void {
   installOnce();
   const fn = decorators.get("dfp-code-intel-preview");
@@ -353,30 +303,20 @@ export function getPreviewDecorator(): (el: DElement) => void {
 }
 
 export interface Rendered {
-  /** Did the block pass `isLuauBlock`? The module marks accepted blocks. */
+  /** Whether the block passed isLuauBlock. */
   luau: boolean;
-  /** The `<code>` element's inner markup, exactly as the extension builds it. */
+  /** The `<code>` element's inner markup. */
   html: string;
-  /** The `.dfp-code-note` summary line's text, or `null` when nothing was found. */
+  /** The `.dfp-code-note` text, or `null` with no findings. */
   note: string | null;
-  /** The note element serialised, or `null`. */
   noteHtml: string | null;
-  /** The live nodes, for tests that fire events at the note. */
   bar: DElement | null;
   pre: DElement;
   code: DElement;
 }
 
-/**
- * Run one `<pre><code>` through the shipped decorator.
- *
- * `decorate.ts` wraps the decorator in a `try {} catch {}` so one bad post
- * cannot take out a sweep — which means a gap in this stub surfaces as
- * `luau: false` with the source text untouched, indistinguishable from a block
- * the gate rejected. The first case in `highlight.test.ts` is an accepted block
- * asserting real spans for exactly that reason: if the stub cannot complete a
- * render, that case fails first and loudly.
- */
+/** Run one `<pre><code>` through the shipped decorator.
+ * decorate.ts swallows errors, so a gap in this stub shows up as `luau: false`. */
 export function renderCodeBlock(source: string, className = ""): Rendered {
   const decorate = getDecorator();
 

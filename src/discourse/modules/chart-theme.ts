@@ -1,22 +1,7 @@
 import type { DfpModule } from "../../core/registry";
 
-/**
- * Theme Discourse's charts.
- *
- * The topic view/like graphs are Chart.js drawn to a `<canvas>`, so the line,
- * grid, axes and points are pixels — CSS cannot reach any of it. Restyling them
- * has to happen in JS, before each chart is constructed.
- *
- * This is exactly what the MAIN-world content script exists for: `window.Chart`
- * is a page global, so we can wrap its constructor and merge DFP styling into
- * every chart config on the way through. Nothing is hardcoded — the colours are
- * read from the same CSS custom properties the rest of the product uses, so the
- * charts follow the active theme, including a later switch to light.
- *
- * Chart.js is loaded lazily by Discourse (`discourse/lib/load-script`), so the
- * global usually does not exist at boot. We trap the assignment rather than
- * polling.
- */
+// Themes Discourse's Chart.js charts, which draw to a canvas that CSS can't reach.
+// Wraps the page's `window.Chart` and takes colours from the --dfp-* tokens.
 
 type ChartCtor = new (ctx: unknown, config: ChartConfig) => unknown;
 
@@ -69,13 +54,7 @@ function palette() {
   };
 }
 
-/**
- * Merge our styling into a chart config.
- *
- * Deliberately non-destructive: anything Discourse set explicitly for a
- * specific chart is left alone, and we only fill in the presentation defaults.
- * A chart that needs its own colours (a multi-series report, say) keeps them.
- */
+/** Fills in our styling defaults, keeping anything the chart set itself. */
 function themeConfig(config: ChartConfig): void {
   const p = palette();
 
@@ -86,10 +65,7 @@ function themeConfig(config: ChartConfig): void {
     dataset.borderWidth ??= 2;
 
     if (isLine) {
-      // A gentle curve reads as a trend; hard polylines read as a spreadsheet.
       dataset.tension ??= 0.35;
-      // Points at every sample turn a dense series into a beaded string. Hide
-      // them until hover, where they become the hit target for the tooltip.
       dataset.pointRadius ??= 0;
       dataset.pointHoverRadius ??= 5;
       dataset.pointBackgroundColor ??= p.accent;
@@ -128,8 +104,6 @@ function themeConfig(config: ChartConfig): void {
     const s = (scales[axis] ??= {});
     s["grid"] = {
       color: alpha(p.border, 0.85),
-      // The axis border adds a second line right next to the outermost
-      // gridline; one of them is enough.
       drawBorder: false,
       tickLength: 0,
       ...((s["grid"] as Record<string, unknown>) ?? {}),
@@ -143,8 +117,6 @@ function themeConfig(config: ChartConfig): void {
     };
     s["border"] = { display: false, ...((s["border"] as Record<string, unknown>) ?? {}) };
   }
-  // Vertical gridlines on a time series are noise; the x labels already mark
-  // the intervals.
   const xGrid = scales["x"]?.["grid"] as Record<string, unknown> | undefined;
   if (xGrid) xGrid["display"] ??= false;
 }

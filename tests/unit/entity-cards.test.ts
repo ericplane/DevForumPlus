@@ -6,16 +6,7 @@ import {
 } from "../../src/discourse/modules/asset-preview";
 import { categoryColor } from "../../src/discourse/site-data";
 
-/**
- * The parsing underneath the hover cards — every pure decision that turns a
- * pasted URL or a JSON body into a card, or into nothing.
- *
- * The failure that matters is the same one links.test.ts guards: a card that
- * confidently describes the WRONG thing. A `/groups/` id read as an asset
- * would fetch a thumbnail for an unrelated catalog item; a category colour
- * that is not a colour would be written into a style. Each of those is held
- * here to "nothing" rather than "something".
- */
+/** The hover cards' pure parsing: each URL or JSON body yields a card or nothing. */
 
 let pass = 0;
 let fail = 0;
@@ -43,9 +34,7 @@ eq(ref("https://www.roblox.com/groups/1234567/Studio-Name"), "group:1234567", "g
 eq(ref("https://www.roblox.com/communities/1234567/Studio-Name"), "group:1234567",
   "community — the current spelling, same namespace");
 eq(ref("https://www.roblox.com/communities/1234567"), "group:1234567", "community, bare");
-/* The 4-digit floor is for prose, where `rbxassetid://1` is a placeholder; a
- * `users/` segment has already said what its digits are, and the accounts
- * below 1000 are the staff and legacy ones posts actually link. */
+/* The 4-digit floor is for bare ids; a `users/` path already says what its digits are. */
 eq(ref("https://www.roblox.com/users/156/profile"), "user:156", "builderman: 3 digits, carded");
 eq(ref("https://www.roblox.com/users/1"), "user:1", "the Roblox account, 1 digit");
 eq(ref("https://www.roblox.com/groups/7/Roblox"), "group:7", "a 1-digit group");

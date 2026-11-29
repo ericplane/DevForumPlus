@@ -1,0 +1,1091 @@
+/* Design language: posts. Each selector repeats the component rule it overrides.
+ * "Restated" marks a rule repeated because a rule here would outrank it. */
+
+/* ── Topic title ───────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] #topic-title h1,
+html[data-dfp][data-dfp-theme] #topic-title h1 a,
+html[data-dfp][data-dfp-theme] #topic-title .fancy-title {
+  font-size: var(--dfp-fs-title);
+  font-weight: var(--dfp-fw-bold);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--dfp-text);
+}
+
+/* The category and tags under the title are chips. */
+html[data-dfp][data-dfp-theme] #topic-title .badge-category__wrapper .badge-category,
+html[data-dfp][data-dfp-theme] #topic-title .discourse-tag {
+  padding-block: 0;
+  border-color: transparent;
+  border-radius: var(--dfp-r-full);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  /* A 22px line plus a 1px border each side makes the 24px chip. */
+  line-height: calc(1.375rem * var(--dfp-font-scale));
+}
+
+html[data-dfp][data-dfp-theme] #topic-title .badge-category__wrapper .badge-category {
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] #topic-title .discourse-tag {
+  padding-inline: var(--dfp-s-2);
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] #topic-title .badge-category__wrapper:hover .badge-category {
+  background: var(--dfp-shift-400);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] #topic-title .discourse-tag:hover {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+/* ── Post cards ──────────────────────────────────────────────────────────
+ * The border shorthand also drops post.css's 3px rail and its hover border. */
+html[data-dfp][data-dfp-theme] .topic-post > article.boxed {
+  background: var(--dfp-post-fill, var(--dfp-surface-1));
+  border: 1px solid var(--dfp-stroke-emphasis);
+  box-shadow: none;
+}
+
+/* Carries the id because the OP shadow rule it answers does. */
+html[data-dfp][data-dfp-theme] .topic-post.topic-owner #post_1,
+html[data-dfp][data-dfp-theme] #post_1.boxed {
+  box-shadow: none;
+}
+
+/* The j/k cursor fill, passed as --dfp-post-fill so the status cards below use it. */
+html[data-dfp][data-dfp-theme] .topic-post.selected {
+  --dfp-post-fill: var(--dfp-card-selected);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post.selected > article.boxed {
+  outline: none;
+}
+
+/* Status cards get a hued hairline only; the selector lists mirror post.css. */
+html[data-dfp][data-dfp-theme] .topic-post.group-Roblox_Staff > article.boxed,
+html[data-dfp][data-dfp-theme] .topic-post:has(.names .staff) > article.boxed,
+html[data-dfp][data-dfp-theme] .topic-post:has(.names .moderator) > article.boxed,
+html[data-dfp][data-dfp-theme] .topic-post:has(.names .admin) > article.boxed,
+html[data-dfp][data-dfp-theme] .topic-post:has(.user-title--roblox-staff) > article.boxed,
+html[data-dfp][data-dfp-theme] .topic-post:has(.names [class*="group--Roblox_Staff"]) > article.boxed,
+html[data-dfp][data-dfp-theme] .topic-post:has(a.user-group[href="/g/Roblox_Staff"]) > article.boxed {
+  background: var(--dfp-post-fill, var(--dfp-surface-1));
+  border: 1px solid color-mix(in oklab, var(--dfp-staff) 55%, transparent);
+}
+
+/* The OP gets a brighter neutral hairline, not blue: blue means a link. */
+html[data-dfp][data-dfp-theme] .topic-post.topic-owner > article.boxed {
+  background: var(--dfp-post-fill, var(--dfp-surface-1));
+  border: 1px solid color-mix(in oklab, var(--dfp-text) 28%, transparent);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post.topic-owner.group-Roblox_Staff > article.boxed {
+  border-color: color-mix(in oklab, var(--dfp-staff) 55%, transparent);
+}
+
+/* The accepted answer; heavier than the staff and OP rules so it wins over both. */
+html[data-dfp][data-dfp-theme] .topic-post:has(.post-controls .extra-buttons :is(.accepted-text, .post-action-menu__solved-accepted)) > article.boxed {
+  background: var(--dfp-post-fill, var(--dfp-surface-1));
+  border: 1px solid color-mix(in oklab, var(--dfp-solved) 55%, transparent);
+}
+
+/* Thread depth rail: each level a step brighter. */
+html[data-dfp][data-dfp-theme][data-dfp-threaded] .topic-post[style*="--dfp-depth"] > article {
+  border-inline-start: 2px solid
+    color-mix(
+      in oklab,
+      var(--dfp-text-3) min(100%, calc(var(--dfp-depth, 1) * 18%)),
+      var(--dfp-stroke-emphasis)
+    );
+}
+
+/* The pinned OP's column draws the card, so it takes the hairline. */
+@media (min-width: 1280px) {
+  html[data-dfp][data-dfp-theme][data-dfp-op-pin]
+    .post-stream
+    > .topic-post:has(> article#post_1)
+    > article#post_1
+    > .row {
+    border-color: var(--dfp-stroke-emphasis);
+  }
+}
+
+/* A plate behind transparent avatar images. */
+html[data-dfp][data-dfp-theme] .topic-post .topic-avatar img.avatar,
+html[data-dfp][data-dfp-theme] .topic-post .post-avatar img.avatar {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+}
+
+/* ── Byline ────────────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .topic-meta-data .names .full-name a,
+html[data-dfp][data-dfp-theme] .topic-meta-data .names a {
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+/* Weight restated: .names a above would make the handle bold too. */
+html[data-dfp][data-dfp-theme] .topic-meta-data .names .username a,
+html[data-dfp][data-dfp-theme] .topic-meta-data .names .second a {
+  color: var(--dfp-text-3);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-normal);
+}
+
+/* Restated: the handle rule above outranks post.css's staff colour. */
+html[data-dfp][data-dfp-theme] .topic-meta-data .names .group--Roblox_Staff a,
+html[data-dfp][data-dfp-theme] .topic-meta-data .names .staff a {
+  color: var(--dfp-staff);
+}
+
+html[data-dfp][data-dfp-theme] .topic-meta-data .user-title {
+  color: var(--dfp-text-3);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-infos .post-date,
+html[data-dfp][data-dfp-theme] .topic-post .post-infos .post-date .relative-date {
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-normal);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-infos a.post-date[data-dfp-n]::before {
+  color: var(--dfp-text-3);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-infos .post-info.edits > button,
+html[data-dfp][data-dfp-theme] .topic-post .post-infos a.reply-to-tab {
+  border-radius: var(--dfp-r-full);
+  color: var(--dfp-text-3);
+}
+
+/* The edit count is a worded .btn-flat, which base.css would make bold. */
+html[data-dfp][data-dfp-theme] .topic-post .post-infos .post-info.edits > button {
+  font-weight: var(--dfp-fw-normal);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-infos .post-info.edits > button:hover,
+html[data-dfp][data-dfp-theme] .topic-post .post-infos a.reply-to-tab:hover {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text-2);
+}
+
+/* ── Post body ───────────────────────────────────────────────────────────
+ * No line-height here: --dfp-lh-body follows the Density setting. */
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) {
+  font-size: var(--dfp-fs-md);
+}
+
+/* Post headings start a step down, at 24px, so none matches the topic title. */
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--dfp-text);
+  font-weight: var(--dfp-fw-bold);
+  text-transform: none;
+}
+
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) h1 {
+  font-size: calc(1.5rem * var(--dfp-font-scale));
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) h2 {
+  font-size: var(--dfp-fs-xl);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) :is(h3, h4, h5, h6) {
+  font-size: var(--dfp-fs-md);
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) blockquote {
+  background: var(--dfp-shift-100);
+  border: 0;
+  border-radius: var(--dfp-r-sm);
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) table th,
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) table td {
+  border-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) table th {
+  background: var(--dfp-table-head);
+  border-block-end: 1px solid var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) hr {
+  border-color: var(--dfp-stroke-default);
+}
+
+/* [details]. Tying interactive.css's details:hover also drops its hover border. */
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) details {
+  background: transparent;
+  border-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) details > summary {
+  background: transparent;
+}
+
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) details > summary:hover {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) details[open] {
+  background: var(--dfp-shift-100);
+  border-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) details[open] > summary {
+  border-block-end-color: var(--dfp-stroke-default);
+}
+
+/* ── Quote-replies ─────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] aside.quote {
+  background: var(--dfp-shift-100);
+  border-color: transparent;
+  border-radius: var(--dfp-r-sm);
+}
+
+html[data-dfp][data-dfp-theme] aside.quote > .title {
+  background: transparent;
+  border-bottom-color: var(--dfp-stroke-muted);
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+}
+
+/* Restated, or the quote rule above paints a second wash inside a quote-reply. */
+html[data-dfp][data-dfp-theme] aside.quote blockquote {
+  background: transparent;
+  border-radius: 0;
+}
+
+/* ── Accepted answer ─────────────────────────────────────────────────────
+ * discourse-solved's post accordion takes its colours from these custom properties. */
+html[data-dfp][data-dfp-theme] aside.d-post-accordion.accepted-answers {
+  --d-post-accordion-font-size: var(--dfp-fs-sm);
+  --d-post-accordion-radius: var(--dfp-r-sm);
+  --d-post-accordion-border-color: transparent;
+  --d-post-accordion-background: transparent;
+  --d-post-accordion-header-color: var(--dfp-solved-on-tint);
+  --d-post-accordion-header-background: transparent;
+  --d-post-accordion-header-border-color: transparent;
+  --d-post-accordion-item-header-color: var(--dfp-text-2);
+  --d-post-accordion-item-header-background: transparent;
+  --d-post-accordion-item-link-color: var(--dfp-text-2);
+  --d-post-accordion-item-username-color: var(--dfp-text);
+  /* The post body is already inset, so the wash lines up with the text above. */
+  padding: 0;
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] aside.accepted-answers .d-post-accordion__layout {
+  background: var(--dfp-shift-100);
+}
+
+/* The on-tint green: the plain one is under 4.5:1 on the wash in light. */
+html[data-dfp][data-dfp-theme] aside.accepted-answers .d-post-accordion__header {
+  border: 0;
+  border-block-end: 1px solid var(--dfp-stroke-muted);
+}
+
+html[data-dfp][data-dfp-theme] aside.accepted-answers .accepted-answers__title {
+  color: var(--dfp-solved-on-tint);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+  line-height: var(--dfp-lh-snug);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+html[data-dfp][data-dfp-theme] aside.accepted-answers .accepted-answers__title .d-icon {
+  color: var(--dfp-solved-on-tint);
+}
+
+/* An answer is a row of the panel, not a card, so its parts lose their rules. */
+html[data-dfp][data-dfp-theme] aside.accepted-answers :is(.d-post-accordion__items, .d-post-accordion-item, .d-post-accordion-item__body) {
+  border: 0;
+}
+
+/* An 8px gap in place of Discourse's bullet between name and date. */
+html[data-dfp][data-dfp-theme] aside.accepted-answers .d-post-accordion-item__metadata {
+  gap: var(--dfp-s-2);
+}
+
+html[data-dfp][data-dfp-theme] aside.accepted-answers .d-post-accordion-item__metadata .dot-separator {
+  display: none;
+}
+
+html[data-dfp][data-dfp-theme] aside.accepted-answers .d-post-accordion-item__metadata .date-link,
+html[data-dfp][data-dfp-theme] aside.accepted-answers .d-post-accordion-item__metadata .date-link .relative-date {
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] aside.accepted-answers .d-post-accordion-item__content {
+  background: transparent;
+  border-radius: 0;
+  color: var(--dfp-text-2);
+}
+
+/* The accordion fades to its own background, transparent here, so fade to the
+ * colour the wash makes on the post: 4% of the tint over the post's fill. */
+html[data-dfp][data-dfp-theme] aside.accepted-answers .d-post-accordion-item[data-overflowing="true"] .d-post-accordion-item__content::after {
+  background: linear-gradient(
+    transparent,
+    75%,
+    color-mix(in srgb, var(--dfp-tint) 4%, var(--dfp-post-fill, var(--dfp-surface-1)))
+  );
+}
+
+/* ── Post controls ─────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .post-controls .btn {
+  border-radius: var(--dfp-r-full);
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .post-controls .btn:hover {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .actions .btn {
+  border-radius: var(--dfp-r-full);
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .actions .btn:hover {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .actions .double-button {
+  border-radius: var(--dfp-r-full);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .actions .double-button:hover {
+  background: var(--dfp-shift-200);
+}
+
+/* Restated: the hover above outranks post.css, which hands the hover to the pair. */
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .actions .double-button > .btn:hover {
+  background: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .actions .btn.post-action-menu__reply {
+  border-radius: var(--dfp-r-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .actions .btn.post-action-menu__reply:hover,
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .actions .btn.post-action-menu__reply:focus-visible {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+/* Restated: the bar's colour above outranks post.css's quieter expander. */
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .show-replies {
+  border-radius: var(--dfp-r-sm);
+  color: var(--dfp-text-3);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .show-replies:hover,
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .show-replies[aria-expanded="true"] {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .toggle-like:not(.has-like):hover,
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .btn.like:not(.has-like):hover {
+  color: var(--dfp-text);
+}
+
+/* Restated: the colour rules above outrank post.css's liked red. */
+html[data-dfp][data-dfp-theme] .post-controls .btn.has-like,
+html[data-dfp][data-dfp-theme] .post-controls .btn.has-like:hover,
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .actions .btn.has-like,
+html[data-dfp][data-dfp-theme] .topic-post .post-controls .actions .toggle-like.has-like {
+  color: var(--dfp-danger);
+}
+
+/* Who liked, and its "+N more" chip. */
+html[data-dfp][data-dfp-theme] .topic-post .post-menu-area .small-user-list:has(a) {
+  border-block-start-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-menu-area .dfp-face-more {
+  background: var(--dfp-shift-300);
+  border-style: solid;
+  border-color: transparent;
+  color: var(--dfp-text);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post .post-menu-area .dfp-face-more:hover {
+  background: var(--dfp-shift-400);
+  border-color: transparent;
+}
+
+/* ── Stream breaks ───────────────────────────────────────────────────────
+ * Status actions, the last-visit mark and time gaps. */
+html[data-dfp][data-dfp-theme] article.small-action:not(.time-gap):not(.topic-post-visited),
+html[data-dfp][data-dfp-theme] article.small-action:not(.time-gap):not(.topic-post-visited) .d-icon {
+  color: var(--dfp-text-3);
+}
+
+html[data-dfp][data-dfp-theme]
+  article.small-action:not(.time-gap):not(.topic-post-visited)
+  .small-action-desc::after {
+  background: var(--dfp-stroke-default);
+}
+
+/* The last-visit divider. */
+html[data-dfp][data-dfp-theme] .small-action.topic-post-visited .topic-post-visited-line {
+  color: var(--dfp-text-3);
+}
+
+html[data-dfp][data-dfp-theme] .topic-post-visited-line::before,
+html[data-dfp][data-dfp-theme] .topic-post-visited-line::after {
+  background: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .small-action.topic-post-visited .topic-post-visited-message {
+  color: var(--dfp-text-2);
+  font-weight: var(--dfp-fw-medium);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Sentence case for the lowercase "last visit"; ::first-letter works on a flex item. */
+html[data-dfp][data-dfp-theme] .small-action.topic-post-visited .topic-post-visited-message::first-letter {
+  text-transform: uppercase;
+}
+
+html[data-dfp][data-dfp-theme] .time-gap .small-action-desc.timegap {
+  color: var(--dfp-text-3);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+html[data-dfp][data-dfp-theme] .time-gap .small-action-desc.timegap::before,
+html[data-dfp][data-dfp-theme] .time-gap .small-action-desc.timegap::after {
+  background: var(--dfp-stroke-default);
+}
+
+/* ── Notices inside posts ────────────────────────────────────────────────
+ * Dismiss controls use --dfp-text-2: --dfp-text-3 lacks contrast on the tints. */
+html[data-dfp][data-dfp-theme] .dfp-stale-post {
+  background: var(--dfp-deprecated-tint);
+  border-inline-start-color: transparent;
+  border-radius: var(--dfp-r-sm);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-stale-post__text {
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-stale-post__dismiss {
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-stale-post__dismiss:hover {
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-gate {
+  background: var(--dfp-warning-tint);
+  border-color: transparent;
+  border-radius: var(--dfp-r-sm);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-gate__text {
+  color: var(--dfp-text);
+}
+
+/* Text colour, not link blue: blue on the amber tint isn't checked for contrast. */
+html[data-dfp][data-dfp-theme] .dfp-gate__link {
+  color: var(--dfp-text);
+  text-underline-offset: 4px;
+}
+
+/* ── Code blocks ─────────────────────────────────────────────────────────
+ * Padding is left to touch.css, which reserves a row for the control cluster. */
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) pre {
+  background: transparent;
+  border-color: var(--dfp-stroke-default);
+  border-radius: var(--dfp-r-code);
+  /* Stops a long line's min-content width from widening the flex post column. */
+  contain: inline-size;
+}
+
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) pre code {
+  font-family: var(--dfp-mono);
+  font-size: var(--dfp-fs-sm);
+  line-height: 1.4;
+}
+
+/* Keeps code.css's square top under a findings note. */
+html[data-dfp][data-dfp-theme] .dfp-code-note + pre {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+/* Inline code. */
+html[data-dfp][data-dfp-theme] :is(.cooked, .d-editor-preview) code:not(pre code) {
+  font-family: var(--dfp-mono);
+  font-size: 0.875em;
+  background: var(--dfp-shift-400);
+  border: 0;
+  border-radius: var(--dfp-r-code);
+  padding: 0 4px;
+}
+
+/* Code comments as in Studio: not italic. */
+html[data-dfp][data-dfp-theme] .hljs-comment,
+html[data-dfp][data-dfp-theme] .hljs-quote {
+  color: var(--dfp-code-com);
+  font-style: normal;
+}
+
+html[data-dfp][data-dfp-theme] code.dfp-luau .dfp-tok-com {
+  font-style: normal;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-code-note {
+  background: transparent;
+  border-color: var(--dfp-stroke-default);
+  border-start-start-radius: var(--dfp-r-code);
+  border-start-end-radius: var(--dfp-r-code);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-code-finding {
+  background: var(--dfp-deprecated-tint);
+  border-color: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-code-finding:hover {
+  background: color-mix(in oklab, var(--dfp-deprecated-tint) 90%, var(--dfp-deprecated));
+  border-color: transparent;
+}
+
+/* The cluster floats over code, so its buttons stay opaque, hover included. */
+html[data-dfp][data-dfp-theme] .codeblock-button-wrapper {
+  align-items: center;
+}
+
+html[data-dfp][data-dfp-theme] .codeblock-button-wrapper .btn {
+  min-block-size: 32px;
+  background: var(--dfp-surface-3);
+  border-color: transparent;
+  border-radius: var(--dfp-r-full);
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .codeblock-button-wrapper .btn:not(.dfp-code-btn) {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 32px;
+  padding: 0;
+}
+
+html[data-dfp][data-dfp-theme] .codeblock-button-wrapper .btn:hover {
+  background: color-mix(in srgb, var(--dfp-surface-3) 92%, var(--dfp-text));
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .codeblock-button-wrapper .dfp-code-btn {
+  padding: 0 var(--dfp-s-3);
+  font-weight: var(--dfp-fw-medium);
+}
+
+/* The language label sits on the same plate, or it reads as more code. */
+html[data-dfp][data-dfp-theme] .codeblock-button-wrapper .dfp-code-lang {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 32px;
+  padding: 0 var(--dfp-s-3);
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-surface-3);
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .cooked pre:hover .dfp-code-lang,
+html[data-dfp][data-dfp-theme] .codeblock-button-wrapper:focus-within .dfp-code-lang {
+  opacity: 1;
+}
+
+/* "wrap" when on. */
+html[data-dfp][data-dfp-theme] .codeblock-button-wrapper .dfp-code-btn[aria-pressed="true"] {
+  background: var(--dfp-sub-emphasis-bg);
+  border-color: transparent;
+  color: var(--dfp-sub-emphasis-fg);
+}
+
+/* Restated: the cluster's colour above outranks code.css's on the fixes button. */
+html[data-dfp][data-dfp-theme] .codeblock-button-wrapper .dfp-code-fix,
+html[data-dfp][data-dfp-theme] .codeblock-button-wrapper .dfp-code-fix:hover {
+  border-color: transparent;
+  color: var(--dfp-deprecated);
+}
+
+/* The language is a label, so it uses the UI font. */
+html[data-dfp][data-dfp-theme] .dfp-code-lang {
+  font-family: var(--dfp-font, inherit);
+  font-weight: var(--dfp-fw-medium);
+  letter-spacing: normal;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-code-expand {
+  border-color: var(--dfp-stroke-default);
+  border-radius: var(--dfp-r-code);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-code-expand:hover {
+  border-color: var(--dfp-stroke-default);
+}
+
+/* ── Media ─────────────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .lightbox-wrapper,
+html[data-dfp][data-dfp-theme] .lazy-video-container,
+html[data-dfp][data-dfp-theme] .video-container,
+html[data-dfp][data-dfp-theme] .cooked iframe,
+html[data-dfp][data-dfp-theme] .cooked audio {
+  border-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .lazy-video-container .lazy-video-title {
+  border-top-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .cooked video {
+  border-color: var(--dfp-stroke-default);
+  box-shadow: none;
+}
+
+html[data-dfp][data-dfp-theme] .cooked video:hover {
+  border-color: var(--dfp-stroke-emphasis);
+  box-shadow: none;
+}
+
+/* Fixed on-media colours, not themed: a thumbnail looks the same in every theme. */
+html[data-dfp][data-dfp-theme] .lazy-video-container:hover .lazy-video-play-button,
+html[data-dfp][data-dfp-theme] .lazy-video-container .lazy-video-play-button:focus-visible {
+  background: var(--dfp-on-media-bg);
+  border-color: transparent;
+  color: var(--dfp-on-media-fg);
+}
+
+/* Link previews. The shorthand drops media.css's rail, its hover rail included. */
+html[data-dfp][data-dfp-theme] .cooked aside.onebox {
+  background: transparent;
+  border: 1px solid var(--dfp-stroke-emphasis);
+  border-radius: var(--dfp-r-md);
+}
+
+html[data-dfp][data-dfp-theme] .cooked aside.onebox .onebox-body h3 {
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .cooked aside.onebox header a {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+}
+
+html[data-dfp][data-dfp-theme] .cooked aside.onebox .onebox-body p,
+html[data-dfp][data-dfp-theme] .cooked aside.onebox .onebox-body .description {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp][data-dfp-theme] .cooked aside.onebox img.thumbnail,
+html[data-dfp][data-dfp-theme] .cooked aside.onebox .aspect-image img {
+  border-radius: var(--dfp-r-sm);
+}
+
+html[data-dfp][data-dfp-theme] .cooked aside.onebox img.thumbnail.onebox-avatar {
+  border-radius: var(--dfp-r-full);
+}
+
+/* Link click counts. */
+html[data-dfp][data-dfp-theme] .cooked .badge-notification.clicks,
+html[data-dfp][data-dfp-theme] .badge-notification.clicks {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+  color: var(--dfp-text-2);
+  font-weight: var(--dfp-fw-medium);
+}
+
+/* The asset card. Its corner stays media.css's, which check:harness pins. */
+html[data-dfp][data-dfp-theme] .dfp-asset-preview {
+  background: var(--dfp-popover);
+  border-color: var(--dfp-popover-edge);
+  box-shadow: var(--dfp-e-3);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-asset-preview img {
+  background: var(--dfp-shift-300);
+}
+
+/* The kind chip: entity-cards.css's surface-3 would vanish on this card. */
+html[data-dfp][data-dfp-theme] .dfp-asset-preview__chip {
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text-2);
+}
+
+/* ── Post previews (search, bookmarks) ───────────────────────────────────
+ * Line-height stays post-preview.css's so the Density setting applies. */
+html[data-dfp][data-dfp-theme] .dfp-post-preview {
+  border-color: var(--dfp-stroke-emphasis);
+  font-size: var(--dfp-fs-sm);
+}
+
+/* The weight tokens have no 500. */
+html[data-dfp][data-dfp-theme] .dfp-post-preview a {
+  color: var(--dfp-accent);
+  font-weight: 500;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-post-preview__body pre {
+  background: transparent;
+  border: 1px solid var(--dfp-stroke-default);
+  border-radius: var(--dfp-r-code);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-post-preview__body :is(pre, code) {
+  font-family: var(--dfp-mono);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-post-preview__body pre code {
+  line-height: 1.4;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-post-preview__body code:not(pre code) {
+  font-size: 0.875em;
+  background: var(--dfp-shift-400);
+  border-radius: var(--dfp-r-code);
+  padding: 0 4px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-post-preview__body blockquote {
+  padding: var(--dfp-s-2) var(--dfp-s-3);
+  background: var(--dfp-shift-100);
+  border-inline-start: 0;
+  border-radius: var(--dfp-r-sm);
+}
+
+/* ── Topic map ─────────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .topic-map {
+  border-color: var(--dfp-stroke-default);
+  border-radius: var(--dfp-r-sm);
+}
+
+/* Restated: a theme-wide .btn-default or .btn-flat fill would win here on order. */
+html[data-dfp][data-dfp-theme] .topic-map__stats > .btn {
+  background: transparent;
+  border-color: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .topic-map__stats > .btn:hover {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .topic-map .number {
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .topic-map__stat-label {
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .topic-map__users-list img.avatar {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+}
+
+/* ── Topic footer ──────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] #topic-footer-buttons .topic-footer-button,
+html[data-dfp][data-dfp-theme] .topic-footer-main-buttons .btn {
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] #topic-footer-buttons .btn.create,
+html[data-dfp][data-dfp-theme] .topic-footer-main-buttons .btn.create {
+  background: var(--dfp-accent-strong);
+  border-color: transparent;
+  color: var(--dfp-on-accent);
+  box-shadow: none;
+}
+
+html[data-dfp][data-dfp-theme] #topic-footer-buttons .btn.create:hover,
+html[data-dfp][data-dfp-theme] .topic-footer-main-buttons .btn.create:hover {
+  background: color-mix(in srgb, var(--dfp-accent-strong) 92%, var(--dfp-text));
+  color: var(--dfp-on-accent);
+  box-shadow: none;
+}
+
+/* ── Timeline rail ─────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .topic-timeline .timeline-scrollarea {
+  border-inline-start-color: var(--dfp-stroke-emphasis);
+}
+
+html[data-dfp][data-dfp-theme] .topic-timeline .timeline-handle {
+  background: var(--dfp-text);
+}
+
+/* :not(:where()) skips the Topic tools rows in the rail without adding weight. */
+html[data-dfp][data-dfp-theme] .topic-timeline .btn:not(:where(.dfp-reading-panel *)) {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+  border-radius: var(--dfp-r-sm);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .topic-timeline .btn:where(.no-text, .btn-icon):not(:where(.dfp-reading-panel *)) {
+  border-radius: var(--dfp-r-full);
+}
+
+html[data-dfp][data-dfp-theme] .topic-timeline .btn:not(:where(.dfp-reading-panel *)):hover {
+  background: var(--dfp-shift-400);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+/* ── Quiet replies ─────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .dfp-quiet-fold {
+  border-inline-start-color: transparent;
+  border-radius: var(--dfp-r-sm);
+  transition:
+    color var(--dfp-dur-1) var(--dfp-ease),
+    background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-quiet-fold:hover {
+  background: var(--dfp-shift-200);
+  border-inline-start-color: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-quiet-fold__hint {
+  color: var(--dfp-accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-quiet-fold:hover .dfp-quiet-fold__hint {
+  color: var(--dfp-accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ── Composer: panel and collapsed bar ─────────────────────────────────── */
+html[data-dfp][data-dfp-theme] #reply-control {
+  border-top-color: var(--dfp-stroke-emphasis);
+}
+
+html[data-dfp][data-dfp-theme] #reply-control .saving-text,
+html[data-dfp][data-dfp-theme] #reply-control .draft-text {
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp][data-dfp-theme] #reply-control .saving-text .spinner {
+  border-color: var(--dfp-text-2) transparent var(--dfp-text-2) var(--dfp-text-2);
+}
+
+/* ── Composer: title bar ─────────────────────────────────────────────────
+ * The action menu's trigger serves as the panel's title. */
+html[data-dfp][data-dfp-theme] #reply-control .composer-actions-trigger {
+  background: var(--dfp-shift-200);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] #reply-control .composer-actions-trigger:hover {
+  background: var(--dfp-shift-300);
+}
+
+html[data-dfp][data-dfp-theme] #reply-control .composer-actions-trigger .d-icon {
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] #reply-control .composer-controls .btn {
+  border-radius: var(--dfp-r-full);
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] #reply-control .composer-controls .btn:hover {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+/* ── Composer: fields ──────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] #reply-control #reply-title {
+  background: transparent;
+  border: 1px solid var(--dfp-stroke-default);
+  border-radius: var(--dfp-r-sm);
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-normal);
+}
+
+html[data-dfp][data-dfp-theme] #reply-control #reply-title:focus {
+  border-color: var(--dfp-accent);
+  box-shadow: none;
+  outline: none;
+}
+
+html[data-dfp][data-dfp-theme] #reply-control .d-editor-textarea-wrapper {
+  background: transparent;
+  border-color: var(--dfp-stroke-default);
+  border-radius: var(--dfp-r-sm);
+}
+
+html[data-dfp][data-dfp-theme] #reply-control .d-editor-textarea-wrapper:focus-within {
+  border-color: var(--dfp-accent);
+  box-shadow: none;
+}
+
+/* ── Composer: toolbar ─────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] #reply-control .d-editor-button-bar {
+  background: transparent;
+  border-block-end-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .d-editor-button-bar .btn {
+  border-radius: var(--dfp-r-full);
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .d-editor-button-bar .btn:hover {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .d-editor-button-bar > .bold::before,
+html[data-dfp][data-dfp-theme] .d-editor-button-bar > .blockquote::before,
+html[data-dfp][data-dfp-theme] .d-editor-button-bar > .code::before,
+html[data-dfp][data-dfp-theme] .d-editor-button-bar > .upload::before {
+  background: var(--dfp-stroke-default);
+}
+
+/* The markdown / rich-text switch. */
+html[data-dfp][data-dfp-theme] .composer-toggle-switch__slider {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .composer-toggle-switch__slider::before {
+  background: var(--dfp-shift-400);
+  box-shadow: none;
+}
+
+html[data-dfp][data-dfp-theme] .composer-toggle-switch :is(.composer-toggle-switch__left-icon, .composer-toggle-switch__right-icon) {
+  color: var(--dfp-text-2);
+}
+
+/* The code and Luau buttons form one pill. */
+html[data-dfp][data-dfp-theme] .d-editor-button-bar > .code:has(+ .dfp-luau-btn),
+html[data-dfp][data-dfp-theme] .d-editor-button-bar > .dfp-luau-btn {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .d-editor-button-bar > .code:has(+ .dfp-luau-btn) {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+html[data-dfp][data-dfp-theme] .d-editor-button-bar > .dfp-luau-btn {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+html[data-dfp][data-dfp-theme] .d-editor-button-bar > .code:has(+ .dfp-luau-btn):hover,
+html[data-dfp][data-dfp-theme] .d-editor-button-bar > .dfp-luau-btn:hover {
+  background: var(--dfp-shift-300);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-fence-note__undo {
+  text-decoration: none;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-fence-note__undo:hover {
+  color: var(--dfp-accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ── Composer: preview ─────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] #reply-control .d-editor-preview-wrapper {
+  background: transparent;
+  border-color: var(--dfp-stroke-default);
+  border-radius: var(--dfp-r-sm);
+}
+
+html[data-dfp][data-dfp-theme] #reply-control .d-editor-preview:empty::before {
+  color: var(--dfp-text-3);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-normal);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* ── Composer: footer and notices ──────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] #reply-control .composer-popup {
+  background: var(--dfp-popover);
+  border-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-dupes {
+  background: color-mix(in oklab, var(--dfp-accent-strong) 16%, transparent);
+  border-color: transparent;
+  border-radius: var(--dfp-r-sm);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-dupes__label {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-draft {
+  background: var(--dfp-warning-tint);
+  border-color: transparent;
+  border-radius: var(--dfp-r-sm);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-draft__text {
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-draft__discard {
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-draft__discard:hover {
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-draft__restore {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+  color: var(--dfp-text);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-draft__restore:hover {
+  background: var(--dfp-shift-400);
+}

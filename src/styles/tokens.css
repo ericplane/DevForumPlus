@@ -1,13 +1,13 @@
-/* Static design tokens.
- *
- * Colour tokens are generated (tokens.generated.css); everything here is
- * hand-authored because it is structural, not derived. */
+/* Hand-written design tokens; the base palette is in tokens.generated.css. */
 
 html[data-dfp] {
-  /* ── Radius ──────────────────────────────────────────────────────────────
-   * DevForum ships --d-border-radius: 2px, which is most of why it reads as
-   * a decade old. `soft` is the default; `sharp` exists for people who
-   * genuinely prefer it rather than as an apology. */
+  /* Text on tinted cards and notices, mixed toward body text for contrast. */
+  --dfp-text-3-on-tint: color-mix(in oklab, var(--dfp-text-3) 85%, var(--dfp-text));
+  --dfp-accent-on-tint: color-mix(in oklab, var(--dfp-accent) 80%, var(--dfp-text));
+  --dfp-solved-on-tint: color-mix(in oklab, var(--dfp-solved) 80%, var(--dfp-text));
+  --dfp-warning-on-tint: color-mix(in oklab, var(--dfp-warning) 80%, var(--dfp-text));
+
+  /* ── Radius ───────────────────────────────────────────────────────────── */
   --dfp-r-xs: 6px;
   --dfp-r-sm: 8px;
   --dfp-r-md: 12px;
@@ -24,62 +24,54 @@ html[data-dfp] {
   --dfp-s-7: 48px;
   --dfp-s-8: 64px;
 
-  /* Density multiplies these two; components reference them, not raw steps. */
+  /* Row spacing, changed by density; components use these, not raw steps. */
   --dfp-row-pad-y: var(--dfp-s-3);
   --dfp-row-pad-x: var(--dfp-s-4);
   --dfp-row-gap: 6px;
 
-  /* The chrome above a list's first row (topic-list.css, "List chrome
-   * rhythm"): density used to reach only the rows, so compact took a few px
-   * off each of 30 rows while the band above them kept its height. Two
-   * lengths rather than one because at rest they were two different lengths,
-   * and comfortable has to stay where it was: `chrome-y` is the column
-   * header's padding, which was a fixed --dfp-s-2; `nav-y` replaces the
-   * `margin-bottom: var(--nav-space)` Discourse puts under the nav-pills /
-   * New Topic row — `--nav-space` is 0.75em on :root (discourse.scss) and
-   * resolves against the body's 0.9375rem, so 10.5–11.25px depending on the
-   * root Discourse sets; 12px is the grid step nearest it. Compact and
-   * spacious step each one grid unit either way. */
+  /* Column-header padding and the gap under the nav row, changed by density. */
   --dfp-list-chrome-y: var(--dfp-s-2);
   --dfp-list-nav-y: var(--dfp-s-3);
 
-  /* ── Type ─────────────────────────────────────────────────────────────────
-   * The forum's own BuilderSans stack is kept — it is the right typeface and
-   * it is already loaded. What changes is the scale and the leading: 15/1.50
-   * is too tight for threads that run to thousands of words. */
+  /* ── Type ─────────────────────────────────────────────────────────────── */
+  /* Also read by the shadow-root UIs: command palette, docs card, onboarding. */
+  --dfp-font: BuilderSans, "Builder Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --dfp-font-scale: 1;
+
+  /* Figures stay proportional everywhere; check-styles.ts rejects tabular figures. */
+
+  /* lg equals md on purpose: the scale steps 12, 14, 16, 20, 28px. */
   --dfp-fs-xs: calc(0.75rem * var(--dfp-font-scale));
-  --dfp-fs-sm: calc(0.8125rem * var(--dfp-font-scale));
-  --dfp-fs-md: calc(0.9375rem * var(--dfp-font-scale));
-  --dfp-fs-lg: calc(1.0625rem * var(--dfp-font-scale));
+  --dfp-fs-sm: calc(0.875rem * var(--dfp-font-scale));
+  --dfp-fs-md: calc(1rem * var(--dfp-font-scale));
+  --dfp-fs-lg: calc(1rem * var(--dfp-font-scale));
   --dfp-fs-xl: calc(1.25rem * var(--dfp-font-scale));
-  --dfp-fs-title: calc(clamp(1.3rem, 1.08rem + 0.72vw, 1.7rem) * var(--dfp-font-scale));
+  --dfp-fs-title: calc(clamp(1.375rem, 1.1rem + 0.9vw, 1.75rem) * var(--dfp-font-scale));
 
-  --dfp-lh-body: 1.62;
+  --dfp-lh-body: 1.5;
   --dfp-lh-snug: 1.4;
-  --dfp-lh-tight: 1.22;
-
-  /* Optical correction: display sizes need negative tracking to avoid
-   * looking loose, body sizes do not. */
-  --dfp-track-title: -0.012em;
+  --dfp-lh-tight: 1.2;
+  --dfp-track-title: -0.01em;
   --dfp-track-body: 0;
 
+  /* The design scale has no 500, so each middle weight moves up a step. */
   --dfp-fw-normal: 400;
-  --dfp-fw-medium: 500;
-  --dfp-fw-semibold: 600;
+  --dfp-fw-medium: 600;
+  --dfp-fw-semibold: 700;
   --dfp-fw-bold: 700;
 
+  /* Here rather than in code.css so the docs card's shadow root can read it. */
+  --dfp-mono:
+    "Builder Mono", ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", "Cascadia Code",
+    Menlo, Consolas, monospace;
+
   /* ── Elevation ────────────────────────────────────────────────────────────
-   * Two layers: a tight contact shadow plus a wide ambient one. On dark
-   * surfaces shadow alone is nearly invisible, so components pair these with
-   * a hairline border. */
-  --dfp-e-1: 0 1px 2px rgb(0 0 0 / 0.3);
+   * e-1 is an empty shadow rather than `none`, so it stays valid in a list. */
+  --dfp-e-1: 0 0 #0000;
   --dfp-e-2:
-    0 2px 4px rgb(0 0 0 / 0.26),
-    0 8px 16px -4px rgb(0 0 0 / 0.34);
-  --dfp-e-3:
-    0 4px 8px rgb(0 0 0 / 0.3),
-    0 16px 40px -8px rgb(0 0 0 / 0.46);
+    0 6px 20px rgb(0 0 0 / 0.16),
+    0 4px 16px rgb(0 0 0 / 0.12);
+  --dfp-e-3: var(--dfp-e-2);
 
   /* ── Motion ───────────────────────────────────────────────────────────── */
   --dfp-dur-1: 120ms;
@@ -92,11 +84,7 @@ html[data-dfp] {
   );
 
   /* ── Layout ───────────────────────────────────────────────────────────── */
-  /* `base` is the width the user asked for; `max` is what the page actually
-   * uses. They are the same until a feature needs to borrow horizontal space —
-   * the pinned OP panel adds its column to `base` rather than eating into the
-   * reply measure. Split so that widening never has to fight the width setting,
-   * and so there is exactly one place a feature can borrow from. */
+  /* `base` is the width setting; `max` adds any width a feature borrows (OP pin). */
   --dfp-content-base: 1100px;
   --dfp-content-max: var(--dfp-content-base);
   --dfp-measure: 72ch;
@@ -118,14 +106,157 @@ html[data-dfp][data-dfp-radius="round"] {
   --dfp-r-lg: 26px;
 }
 
+/* Code corners: 4px at the default setting, a step the radius scale lacks. */
+html[data-dfp] {
+  --dfp-r-code: var(--dfp-r-xs);
+}
+
+html[data-dfp][data-dfp-radius="soft"] {
+  --dfp-r-code: 4px;
+}
+
+/* ── Language colours ────────────────────────────────────────────────────
+ * Hovers, fills and hairlines are one translucent tint over whatever is beneath. */
+html[data-dfp] {
+  /* What every overlay and hairline is mixed from. */
+  --dfp-tint: var(--dfp-text);
+
+  /* 200: hover and active nav item, 300: press and button fill, 400: inline code. */
+  --dfp-shift-100: color-mix(in srgb, var(--dfp-tint) 4%, transparent);
+  --dfp-shift-200: color-mix(in srgb, var(--dfp-tint) 8%, transparent);
+  --dfp-shift-300: color-mix(in srgb, var(--dfp-tint) 12%, transparent);
+  --dfp-shift-400: color-mix(in srgb, var(--dfp-tint) 16%, transparent);
+
+  /* Dividers and table rules are `default`, card edges `emphasis`. */
+  --dfp-stroke-muted: color-mix(in srgb, var(--dfp-tint) 8%, transparent);
+  --dfp-stroke-default: color-mix(in srgb, var(--dfp-tint) 12%, transparent);
+  --dfp-stroke-emphasis: color-mix(in srgb, var(--dfp-tint) 16%, transparent);
+
+  /* Ring round a category's colour dot, strong enough to show on any server colour. */
+  --dfp-swatch-ring: color-mix(in srgb, var(--dfp-tint) 28%, transparent);
+
+  /* Menus, dialogs and hover cards; the step up from the page is their edge. */
+  --dfp-popover: var(--dfp-surface-3);
+  --dfp-popover-edge: transparent;
+
+  /* The opaque rule between a popover's sections. */
+  --dfp-divider: color-mix(in srgb, var(--dfp-tint) 8%, var(--dfp-popover));
+
+  /* The inverted fill of a selected filter chip. */
+  --dfp-sub-emphasis-bg: var(--dfp-text);
+  --dfp-sub-emphasis-fg: var(--dfp-surface-2);
+
+  --dfp-table-head: color-mix(in srgb, var(--dfp-surface-2) 30%, var(--dfp-surface-3));
+
+  --dfp-scrim: rgb(0 0 0 / 0.5);
+  --dfp-scrim-modal: color-mix(in srgb, var(--dfp-bg) 75%, transparent);
+
+  /* Read inside the command palette's shadow root. */
+  --dfp-palette-bg: var(--dfp-popover);
+  --dfp-palette-edge: var(--dfp-popover-edge);
+
+  /* Callout tint and destructive-button fill; --dfp-danger is only for red text. */
+  --dfp-alert-fill: var(--dfp-danger-strong);
+  --dfp-danger-fill: var(--dfp-danger-strong);
+  --dfp-danger-fill-fg: var(--dfp-on-accent);
+
+  /* Card hover and j/k cursor; opaque, since a tint would replace the card's fill. */
+  --dfp-card-hover: var(--dfp-surface-2);
+  --dfp-card-selected: var(--dfp-surface-3);
+
+  --dfp-success-tint: color-mix(in srgb, var(--dfp-success) 16%, transparent);
+  --dfp-solved-tint: color-mix(in srgb, var(--dfp-solved) 16%, transparent);
+  --dfp-warning-tint: color-mix(in srgb, var(--dfp-warning) 16%, transparent);
+  --dfp-alert-tint: color-mix(in srgb, var(--dfp-alert-fill) 16%, transparent);
+  --dfp-staff-tint: color-mix(in srgb, var(--dfp-staff) 16%, transparent);
+  --dfp-deprecated-tint: color-mix(in srgb, var(--dfp-deprecated) 16%, transparent);
+
+  /* Primary button hover: darker, never lighter, so the light label stays readable. */
+  --dfp-accent-strong-hover: color-mix(in srgb, var(--dfp-accent-strong) 92%, #000);
+
+  /* The video play button; fixed, since a thumbnail looks the same in every theme. */
+  --dfp-on-media-bg: #f7f7f8;
+  --dfp-on-media-fg: #202227;
+}
+
+/* Light, and `off` on a light OS. Popovers use the white top step, as surface-3 is
+ * darker than the page here; status fills use -soft, as a 16% tint goes grey. */
+html[data-dfp][data-dfp-theme="light"],
+html[data-dfp][data-dfp-theme="off"] {
+  --dfp-tint: rgb(27 37 75);
+  --dfp-popover: var(--dfp-surface-1);
+  --dfp-popover-edge: var(--dfp-stroke-default);
+  --dfp-scrim-modal: color-mix(in srgb, var(--dfp-tint) 40%, transparent);
+  --dfp-success-tint: var(--dfp-success-soft);
+  --dfp-solved-tint: var(--dfp-solved-soft);
+  --dfp-warning-tint: var(--dfp-warning-soft);
+  --dfp-alert-tint: var(--dfp-danger-soft);
+  --dfp-staff-tint: var(--dfp-staff-soft);
+  --dfp-deprecated-tint: var(--dfp-deprecated-soft);
+}
+
+/* `off` on a dark OS uses the dark palette, so it takes dark's values too. */
+@media (prefers-color-scheme: dark) {
+  html[data-dfp][data-dfp-theme="off"] {
+    --dfp-tint: var(--dfp-text);
+    --dfp-popover: var(--dfp-surface-3);
+    --dfp-popover-edge: transparent;
+    --dfp-scrim-modal: color-mix(in srgb, var(--dfp-bg) 75%, transparent);
+    --dfp-success-tint: color-mix(in srgb, var(--dfp-success) 16%, transparent);
+    --dfp-solved-tint: color-mix(in srgb, var(--dfp-solved) 16%, transparent);
+    --dfp-warning-tint: color-mix(in srgb, var(--dfp-warning) 16%, transparent);
+    --dfp-alert-tint: color-mix(in srgb, var(--dfp-alert-fill) 16%, transparent);
+    --dfp-staff-tint: color-mix(in srgb, var(--dfp-staff) 16%, transparent);
+    --dfp-deprecated-tint: color-mix(in srgb, var(--dfp-deprecated) 16%, transparent);
+  }
+}
+
+/* Black's surface steps are too close to see, so card states use the tint. */
+html[data-dfp][data-dfp-theme="black"] {
+  --dfp-card-hover: color-mix(in srgb, var(--dfp-tint) 6%, var(--dfp-surface-1));
+  --dfp-card-selected: color-mix(in srgb, var(--dfp-tint) 10%, var(--dfp-surface-1));
+}
+
+/* Roblox: Foundation's own colours, copied from create.roblox.com. */
+html[data-dfp][data-dfp-theme="roblox"] {
+  /* The tint is restated so rules that mix from it match these literals. */
+  --dfp-tint: rgb(208 217 251);
+  --dfp-shift-100: rgb(208 217 251 / 0.04);
+  --dfp-shift-200: rgb(208 217 251 / 0.08);
+  --dfp-shift-300: rgb(208 217 251 / 0.12);
+  --dfp-shift-400: rgb(208 217 251 / 0.16);
+
+  --dfp-stroke-muted: rgb(208 217 251 / 0.08);
+  --dfp-stroke-default: rgb(208 217 251 / 0.12);
+  --dfp-stroke-emphasis: rgb(208 217 251 / 0.16);
+
+  --dfp-divider: #313339;
+
+  --dfp-sub-emphasis-bg: #f7f7f8;
+  --dfp-sub-emphasis-fg: #202227;
+
+  --dfp-table-head: #25272c;
+
+  --dfp-scrim: rgb(0 0 0 / 0.5);
+  --dfp-scrim-modal: rgb(10 10 14 / 0.75);
+
+  --dfp-alert-fill: #df281f;
+
+  /* The alert red darkened just enough for 4.5:1 under the light label. */
+  --dfp-danger-fill: #dd251d;
+  --dfp-danger-fill-fg: #f7f7f8;
+
+  --dfp-palette-bg: #272930;
+  --dfp-palette-edge: transparent;
+}
+
 /* ── Density ─────────────────────────────────────────────────────────────
- * Density changes spacing tokens only. No component may special-case it;
- * if a component needs a per-density rule, the token set is wrong. */
+ * Density changes these tokens only; components never special-case it. */
 html[data-dfp][data-dfp-density="compact"] {
   --dfp-row-pad-y: 7px;
   --dfp-row-pad-x: var(--dfp-s-3);
   --dfp-row-gap: 3px;
-  --dfp-lh-body: 1.52;
+  --dfp-lh-body: 1.4;
   --dfp-list-chrome-y: var(--dfp-s-1);
   --dfp-list-nav-y: var(--dfp-s-2);
 }
@@ -140,8 +271,7 @@ html[data-dfp][data-dfp-density="spacious"] {
 }
 
 /* ── Content width ─────────────────────────────────────────────────────────
- * These set `base`, never `max`. A feature that borrows width derives `max`
- * from `base`, so the two never race and the user's choice always survives. */
+ * These set `base`, never `max`, which features derive from it. */
 html[data-dfp][data-dfp-width="narrow"] {
   --dfp-content-base: 860px;
 }
@@ -153,8 +283,7 @@ html[data-dfp][data-dfp-width="full"] {
 }
 
 /* ── Motion preferences ──────────────────────────────────────────────────
- * One override collapses every duration in the product. Components never
- * check the preference themselves. */
+ * Components never check the preference; these duration overrides cover it. */
 html[data-dfp][data-dfp-motion="reduced"] {
   --dfp-dur-2: 120ms;
   --dfp-dur-3: 160ms;

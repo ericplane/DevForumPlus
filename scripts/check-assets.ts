@@ -1,29 +1,5 @@
-/**
- * Generated assets the extension needs at runtime, checked before a build ships.
- *
- * This exists because of a specific failure that lasted a long time and was
- * invisible from every angle:
- *
- *   - `build-docs-index.ts` writes the Creator Docs shards to `public/docs/`.
- *   - `.gitignore` ends with a bare `docs/`, which matches `public/docs/` at any
- *     depth, so the shards are never committed.
- *   - `npm run build` never ran the generator.
- *   - On Windows the generator ALSO crashed, because GNU tar reads an absolute
- *     `C:\…` path as a remote host.
- *
- * Result: `loadShard` fetched a 404 for every lookup, `resolve` returned null,
- * and every Creator Docs hover card rendered nothing — for API names in code
- * blocks and for docs links in prose alike. Twenty-one kilobytes of card code
- * whose data had never once existed, and a build that reported success the
- * whole time.
- *
- * The generator is deliberately NOT part of `npm run build`: it downloads a
- * 4.6 MB tarball of Roblox's docs repo, which is not something every build
- * should do. So the build's job is to REFUSE to ship without it, loudly, with
- * the command that fixes it.
- *
- * Run: npm run check:assets
- */
+// Stops a build that lacks generated runtime assets, like the gitignored docs shards,
+// which `npm run build` does not regenerate (a large download). Run: npm run check:assets
 
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -43,9 +19,7 @@ interface Asset {
 const ASSETS: Asset[] = [
   {
     dir: "public/docs",
-    /* ~1230 shards ship today. A floor of 200 catches "empty" and "the
-     * generator bailed a third of the way through" without failing every time
-     * Roblox adds or removes a class. */
+    // Catches an empty or half-finished run without tracking Roblox's class count.
     min: 200,
     fix: "npm run docs-index",
     why: "Creator Docs hover cards render nothing without these shards.",

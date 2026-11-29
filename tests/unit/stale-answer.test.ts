@@ -1,15 +1,9 @@
-import { bylineTime } from "../../src/discourse/modules/stale-answer";
+import { parseHTML } from "linkedom";
+import { bylineTime, staleAnswer } from "../../src/discourse/modules/stale-answer";
+import { clearTopicCache, primeTopic } from "../../src/discourse/topic-data";
+import type { PluginApi } from "../../src/discourse/types";
 
-/**
- * The byline read that decides whether a stale post is even examined.
- *
- * The module used to take the post's age from the shared topic payload, which
- * holds only the first window, so every deep-linked or paged-in reply — the
- * ones the feature exists for — was skipped without a word. The byline read
- * replaced that, and this holds the parsing underneath it: the `data-time`
- * stamp Discourse writes (ms epoch), the `title` it falls back to, and the
- * shapes that must fall through to the payload rather than pass as a date.
- */
+/** The byline time read (`data-time` in ms, else the title) behind the stale check. */
 
 let pass = 0;
 let fail = 0;
@@ -38,6 +32,67 @@ console.log("── title fallback ───────────────
 // The fixture's placeholder title, which must not be mistaken for a date.
 eq(bylineTime(null, "Post date"), null, "a non-date title falls through");
 check(bylineTime("abc", "Jan 14, 2026 1:10 pm") !== null, "a bad stamp still lets the title answer");
+
+console.log("── dismissals belong to a topic and post, including after navigation ──");
+{
+  const { document } = parseHTML("<!doctype html><html><body></body></html>");
+  const location = { pathname: "/t/first/100" };
+  let decorate: (element: HTMLElement) => void = () => {};
+  const globals: Record<string, unknown> = {
+    document,
+    location,
+    requestAnimationFrame: () => 0,
+    setTimeout: () => 0,
+  };
+  const originals = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  }
+  const api = {
+    decorateCookedElement: (fn: typeof decorate) => { decorate = fn; },
+  } as unknown as PluginApi;
+  const mount = (topic: number, post = 2, byline = true): HTMLElement => {
+    location.pathname = `/t/example/${topic}`;
+    document.body.innerHTML = `<article id="post_${post}">
+      ${byline ? '<div class="post-infos"><a class="post-date"><span class="relative-date" data-time="1262304000000"></span></a></div>' : ""}
+      <div class="cooked"><pre><code>wait(1)</code></pre></div></article>`;
+    return document.querySelector(".cooked")! as unknown as HTMLElement;
+  };
+  const notice = () => document.querySelector(".dfp-stale-post");
+  try {
+    staleAnswer(api).install();
+    // Let the initial decorator sweep run on the empty page first.
+    await Promise.resolve();
+    decorate(mount(100));
+    check(notice() !== null, "an old reply using a replaced API gets a notice");
+    (document.querySelector(".dfp-stale-post__dismiss") as HTMLElement).click();
+    eq(notice(), null, "dismiss removes that notice");
+    decorate(mount(100));
+    eq(notice(), null, "re-rendering the same topic and reply preserves its dismissal");
+    decorate(mount(101));
+    check(notice() !== null, "reply #2 in another topic still gets its notice");
+    decorate(mount(100, 3));
+    check(notice() !== null, "another reply in the original topic is unaffected");
+    decorate(mount(100));
+    eq(notice(), null, "returning to the original topic retains only its own dismissal");
+
+    const pending = mount(102, 2, false);
+    primeTopic(102, JSON.stringify({
+      id: 102,
+      post_stream: { posts: [{ id: 1022, post_number: 2, created_at: "2010-01-01T00:00:00Z" }] },
+    }));
+    decorate(pending);
+    location.pathname = "/t/example/103";
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    eq(notice(), null, "a late payload from the previous topic cannot add a notice after navigation");
+  } finally {
+    clearTopicCache();
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+}
 
 console.log("");
 if (fail > 0) {

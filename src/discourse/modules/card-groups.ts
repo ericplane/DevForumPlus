@@ -3,22 +3,11 @@ import { chipStrip, loadGroups, usernameFromPath } from "../group-chips";
 import type { PluginApi } from "../types";
 import { onDomChange } from "../dom-watch";
 
-/**
- * Group chips on the user card — the popover behind an avatar or a username.
- *
- * The card ships no group data at all. `/u/{name}/card.json` was checked
- * directly and returns zero groups; all it carries is the single flair already
- * drawn on the avatar. So the list comes from `/u/{name}.json`, one request per
- * member, cached — which is affordable here precisely because a card is opened
- * deliberately, one person at a time.
- *
- * The card mounts and unmounts on every open, so this watches for it rather
- * than running on page change.
- */
+// Group chips on the user card, from `/u/{name}.json`: the card's own JSON has no groups.
 
 const MARK = "data-dfp-card-groups";
 
-/** The card is ~570px wide: six chips fill two comfortable rows. */
+/** Six chips fill two rows on the card. */
 const LIMIT = 6;
 
 /** The card's own link to the profile is the only reliable username source. */
@@ -32,12 +21,7 @@ function usernameOf(card: Element): string | null {
   return text || null;
 }
 
-/* Ember mounts `.card-content` with all five of its rows already present, then
- * fills the user in once `card.json` resolves. Measured on the live forum: at
- * the mutation that adds the card there is no `.names` and no profile link —
- * only the empty skeleton — and both exist about a second later. Reading the
- * username at mutation time therefore always failed, which is why the first
- * version of this module rendered nothing at all. */
+// The card mounts empty and fills in once card.json lands, so the username is retried.
 const RETRY_MS = 80;
 const RETRIES = 25;
 
@@ -53,13 +37,7 @@ function enhance(card: HTMLElement, attempt = 0): void {
     return;
   }
 
-  /* The mark stores *who* the card was filled in for, not merely that it was.
-   *
-   * Clicking a second avatar while a card is open makes Discourse close and
-   * reopen in one Ember runloop, which can reuse the same `.card-content`
-   * element for the new member. A boolean mark then reads as "already done"
-   * and that card — and every member viewed in it afterwards — silently gets
-   * no groups. Comparing usernames re-arms instead. */
+  // Marked with the username: Discourse can reuse the card element for the next member.
   if (card.getAttribute(MARK) === username) return;
   card.setAttribute(MARK, username);
 
@@ -74,19 +52,14 @@ function enhance(card: HTMLElement, attempt = 0): void {
     const row = document.createElement("div");
     row.className = `card-row ${ROW}`;
 
-    /* Without a label the chips read as more badges — the badge row sits
-     * immediately below and looks near-identical. The card labels its own rows
-     * POSTED / JOINED / READ, so this matches them; those use `.desc`, but that
-     * class is scoped to `.metadata` and inherits nothing out here, so the look
-     * is reproduced in group-chips.css instead. */
+    // Labelled like the card's own rows, or the chips read as more badges.
     const label = document.createElement("span");
     label.className = "dfp-card-groups__label";
     label.textContent = "Groups";
 
     row.append(label, chipStrip(groups, LIMIT));
 
-    /* Above the badges, below the metadata — groups and badges are the same
-     * kind of fact about a person, and this keeps them together. */
+    // Above the badges, which are the same kind of fact.
     const badges = card.querySelector(".badge-section")?.parentElement;
     if (badges && badges.parentElement === card) card.insertBefore(row, badges);
     else card.appendChild(row);
@@ -95,16 +68,7 @@ function enhance(card: HTMLElement, attempt = 0): void {
 
 const watched = new WeakSet<HTMLElement>();
 
-/**
- * Re-run when the card's own contents change.
- *
- * The outer observer only fires on `addedNodes`, so a `.card-content` element
- * that Ember reuses for a second member is never seen again — the username
- * check in `enhance` would have nothing to re-arm it. Watching the card itself
- * supplies the trigger. It cannot loop: inserting the row mutates the card,
- * which calls `enhance` again, which returns immediately because the mark
- * already equals the current username.
- */
+/** Re-runs on the card's own changes: a reused card never reappears as an added node. */
 function watch(card: HTMLElement): void {
   if (watched.has(card)) return;
   watched.add(card);
@@ -134,7 +98,7 @@ export function cardGroups(_api: PluginApi): DfpModule {
     budgetMs: 80,
 
     install() {
-      // A card open at install time (rare, but a re-enable can do it).
+      // A card already open at install, e.g. after a re-enable.
       scan(document);
 
       onDomChange((records) => {

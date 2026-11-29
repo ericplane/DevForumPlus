@@ -1,19 +1,5 @@
-/**
- * Group flair chips, shared by every surface that shows them.
- *
- * Extracted from the profile module once user cards and post bylines needed the
- * same thing. The rendering is identical everywhere; what differs per surface is
- * how many fit before the rest go behind a "+N more".
- *
- * On what each surface actually knows — measured against the live forum:
- *
- *   /u/{name}.json     full group list, each with flair       → profile, card
- *   /u/{name}/card.json  **zero** groups, one flair only      → not usable
- *   post payload       one flair (`flair_name`/`flair_url`)   → post bylines
- *
- * That asymmetry is why post bylines show a single chip rather than a list: the
- * full set would cost one request per author, and a long topic has dozens.
- */
+// Group flair chips for profiles, user cards and post bylines.
+// Bylines show one chip: posts carry one flair, and the full list costs a request per author.
 
 export interface GroupLike {
   id?: number;
@@ -32,19 +18,8 @@ export function usernameFromPath(pathname: string): string | null {
   return m ? decodeURIComponent(m[1]!) : null;
 }
 
-/**
- * Cached per username — a card reopened, or a profile revisited, costs nothing.
- *
- * A failed request is deliberately *not* cached. Collapsing a 429, a 5xx or a
- * dropped connection into an empty array and memoizing it would record "this
- * member has no groups" permanently: every later card open and every profile
- * visit would hand back the cached empty promise and render nothing, silently,
- * with no retry short of a page reload. Eviction would not save it either —
- * the map below is insertion-ordered FIFO, so a poisoned entry survives until
- * 24 further distinct members have been looked up.
- *
- * An genuinely empty list is a real answer and is cached like any other.
- */
+/** Cached per user from `/u/{name}.json` (card.json lists no groups). A failure isn't
+ * cached, so a blip can't stick as "no groups". */
 export function loadGroups(username: string): Promise<GroupLike[]> {
   let hit = cache.get(username);
   if (!hit) {
@@ -73,13 +48,7 @@ function isImageFlair(flair: string): boolean {
   return flair.startsWith("/") || flair.startsWith("http");
 }
 
-/**
- * `0043FF` → `#0043FF`. Discourse's API stores these without the hash.
- *
- * `rgb()`/`rgba()` pass through: post bylines read their colour back out of a
- * rendered element, where it has already been computed, rather than from JSON.
- * Anything else is rejected — this value goes straight into a style property.
- */
+/** `0043FF` → `#0043FF`, rgb() as is, else null, since the value goes into a style. */
 export function hex(value: string | null | undefined): string | null {
   if (!value) return null;
   const v = value.trim();
@@ -116,8 +85,7 @@ export function chip(group: GroupLike): HTMLElement {
       img.loading = "lazy";
       badge.appendChild(img);
     } else {
-      /* Reference Discourse's own sprite rather than shipping icons. Every id
-       * used on this forum was confirmed present in the page's <symbol> set. */
+      // Uses the forum's own SVG sprite instead of shipping icons.
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("aria-hidden", "true");
       svg.classList.add("dfp-group-chip__svg");
@@ -137,24 +105,13 @@ export function chip(group: GroupLike): HTMLElement {
   return a;
 }
 
-/**
- * A strip of chips, with everything past `limit` behind a toggle.
- *
- * The overflow chips are rendered and then hidden rather than withheld, so
- * expanding costs no request and no layout work beyond the reveal. (They are
- * hidden with `display: none`, which does take them out of find-in-page — an
- * earlier version of this comment claimed otherwise. Making them findable would
- * mean `hidden="until-found"`, which is not worth the complexity here.)
- *
- * Some members of this forum are in more than twenty groups; without a cap the
- * strip becomes the tallest thing on the card.
- */
+/** Chips, with those past `limit` rendered but hidden behind a toggle. */
 export function chipStrip(groups: GroupLike[], limit: number): HTMLElement {
   const wrap = document.createElement("span");
   wrap.className = "dfp-group-chips";
 
   const overflow = groups.length - limit;
-  // One over the limit costs the same room as showing it, so don't hide it.
+  // Hiding just one saves no room, so show it.
   const cut = overflow > 1 ? limit : groups.length;
 
   groups.forEach((g, i) => {
@@ -170,8 +127,7 @@ export function chipStrip(groups: GroupLike[], limit: number): HTMLElement {
     more.type = "button";
     more.className = "dfp-group-chip dfp-group-chip--more";
     more.setAttribute("aria-expanded", "false");
-    // Casing matches Discourse's own badge overflow ("+10 More"), which on a
-    // user card sits directly under this one.
+    // Matches the casing of the forum's own "+10 More" badge overflow.
     const shut = `+${hidden} More`;
     more.textContent = shut;
 

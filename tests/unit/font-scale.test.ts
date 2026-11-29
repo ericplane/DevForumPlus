@@ -5,20 +5,7 @@ import {
   normalizeSettings,
 } from "../../src/core/settings-schema";
 
-/**
- * The Text control's ramp against the schema's clamp.
- *
- * FONT_SCALES and the clamp in normalizeSettings are one pair of numbers now
- * (the clamp reads FONT_SCALES.S / FONT_SCALES.XL), but the checks below stay:
- * they are the tripwire for a ramp edit that leaves the clamp reading a stale
- * literal again. A step the clamp rewrites is a button that never reads as
- * pressed, and a clamp wider than the ramp is a size nobody can reach.
- *
- * The three exports used to live in Popup.tsx, which reads `chrome` at module
- * scope, so this file stubbed `chrome` and imported the popup dynamically —
- * and would have broken for any module-scope DOM access anywhere in that
- * import graph. They moved to settings-schema.ts together, and the stub went.
- */
+/** The Text control's font-scale ramp must match the schema's clamp. */
 
 let pass = 0;
 let fail = 0;

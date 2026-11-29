@@ -1,25 +1,9 @@
-/* Media inside posts: screenshots, videos, link previews, link counts.
- *
- * DevForum threads are mostly evidence — screenshots of Studio, capture videos,
- * gyazo links. This is the content people actually came to look at, and it was
- * the least considered part of the page.
- *
- * One root cause runs through several of these. Discourse composes media chrome
- * out of `--primary` and `--secondary`, relying on them being text-colour and
- * background-colour respectively. base.css retargets both, which is correct —
- * but any rule using `--primary` as a *background* then paints in near-white.
- * That is why the screenshot caption bar rendered as a white slab. Each one is
- * restated explicitly below rather than left to inherit.
- */
+/* Media inside posts: screenshots, videos, link previews, audio, asset cards.
+ * Colours are set explicitly: some Discourse media chrome uses --primary as a fill. */
 
 /* ── Screenshots (lightbox) ──────────────────────────────────────────────── */
 
-/* `fit-content` is the point.
- *
- * This was `display: block`, which stretched the frame to the full post width
- * regardless of how wide the image actually was — so a 300px screenshot got a
- * 900px border with empty space either side. Block keeps the vertical margins
- * behaving; fit-content makes the border hug the image. */
+/* fit-content, so the frame hugs the image rather than the post width. */
 html[data-dfp] .lightbox-wrapper {
   display: block;
   inline-size: fit-content;
@@ -48,9 +32,7 @@ html[data-dfp] .lightbox-wrapper:hover img {
   transform: scale(1.012);
 }
 
-/* The caption bar. Measured rendering as background #eff4fc on #0c0e14 text —
- * a white slab across the bottom of every screenshot. It should read as a
- * caption over the image, so: dark scrim, light text, and only on hover. */
+/* The caption bar, as a dark scrim over the image, shown on hover. */
 html[data-dfp] .lightbox-wrapper .meta {
   position: absolute;
   inset-inline: 0;
@@ -80,7 +62,6 @@ html[data-dfp] .lightbox-wrapper .meta .filename {
   white-space: nowrap;
 }
 
-/* Dimensions and file size are supporting detail next to the filename. */
 html[data-dfp] .lightbox-wrapper .meta .informations {
   color: rgb(255 255 255 / 0.72);
   white-space: nowrap;
@@ -91,16 +72,13 @@ html[data-dfp] .lightbox-wrapper .meta .d-icon {
   flex: 0 0 auto;
 }
 
-/* Push the expand affordance to the trailing edge. */
 html[data-dfp] .lightbox-wrapper .meta .d-icon-discourse-expand,
 html[data-dfp] .lightbox-wrapper .meta .expand-btn {
   margin-inline-start: auto;
 }
 
 /* ── Videos ──────────────────────────────────────────────────────────────
- * The discourse-lazy-videos plugin renders a thumbnail with a play button over
- * it. Unstyled, the button is a bare glyph on the frame and the container has
- * square corners against a rounded post card. */
+ * Thumbnails with a play button, from the discourse-lazy-videos plugin. */
 
 html[data-dfp] .lazy-video-container,
 html[data-dfp] .video-container {
@@ -128,7 +106,6 @@ html[data-dfp] .lazy-video-container:hover .lazy-video-thumbnail {
   transform: scale(1.015);
 }
 
-/* A real target with a real hit area, centred over the frame. */
 html[data-dfp] .lazy-video-container .lazy-video-play-button,
 html[data-dfp] .lazy-video-container button.tile {
   position: absolute;
@@ -182,12 +159,7 @@ html[data-dfp] .cooked aside.onebox:hover {
   border-inline-start-color: var(--dfp-accent);
 }
 
-/* Discourse gives `header.source` a fixed 60px height to hold a single 18px
- * line, then adds a 15px margin under it — 57px of empty space above every
- * link preview. The rule lives in a CDN stylesheet this page cannot read, so
- * it was found by measuring: padding 0, min-height 0, one 18px child, box
- * still 60px. Releasing the height and halving the gap takes a plain Roblox
- * onebox from 176px to 123px without moving a single glyph. */
+/* Discourse fixes this header's height, leaving empty space above every preview. */
 html[data-dfp] .cooked aside.onebox header.source {
   block-size: auto;
   min-block-size: 0;
@@ -204,8 +176,7 @@ html[data-dfp] .cooked aside.onebox .onebox-body h3 {
   margin-block-end: var(--dfp-s-1);
 }
 
-/* Only the small floated avatar. Other onebox kinds use `.thumbnail` for a
- * large preview image, and those must keep their size. */
+/* Only the small avatar; other oneboxes use `.thumbnail` for large images. */
 html[data-dfp] .cooked aside.onebox img.thumbnail.onebox-avatar {
   inline-size: 48px;
   block-size: 48px;
@@ -223,36 +194,15 @@ html[data-dfp] .cooked aside.onebox .aspect-image img {
   border-radius: var(--dfp-r-xs);
 }
 
-/* The bare thumbnail a generic preview floats beside its title — a GitHub
- * release, a blog post, anything Discourse fetched an og:image for. Discourse
- * sizes it with `max-width: 20%`; base.css says `max-width: 100%; height:
- * auto` for every post image and, at (0,4,2) against Discourse's (0,2,1),
- * wins. Measured on a GitHub release card: the image grew to its full 690px,
- * Discourse's `max-height: 170px` then clamped the height without re-solving
- * the width, so a 2:1 social card rendered squashed to 4:1, the title wrapped
- * into the 120px left beside the float (five lines, 103px), and the box was
- * 265px tall. Restoring the cap gives 165×82, one title line, 134px.
- *
- * `min(20%, 180px)` rather than 20% alone: the DFP column is wider than
- * stock, and the full-width layout would otherwise hand a thumbnail 200px.
- * `object-fit: cover` covers the portrait case the 170px cap still squashes
- * (stock squashes it too): crop, never distort.
- *
- * `.onebox-body > img` on purpose. When Discourse knows the image size it
- * ships the thumbnail inside an `.aspect-image` wrapper that carries the
- * width itself; a rule reaching inside would cap it a second time, so that
- * shape is left alone. Avatars keep their 48px rule above. */
+/* Restores Discourse's cap on a preview's thumbnail, which base.css overrides.
+ * Direct children only: an `.aspect-image` wrapper already sets its own width. */
 html[data-dfp] .cooked aside.onebox .onebox-body > img.thumbnail:not(.onebox-avatar) {
   max-inline-size: min(20%, 180px);
   block-size: auto;
   object-fit: cover;
 }
 
-/* ── Link click counts ───────────────────────────────────────────────────
- * The small number Discourse appends to a link showing how many people clicked
- * it. It was inheriting the generic notification-badge treatment, so a piece of
- * incidental analytics rendered as loud as an unread count sitting right beside
- * the URL it belonged to. */
+/* ── Link click counts ──────────────────────────────────────────────────── */
 
 html[data-dfp] .cooked .badge-notification.clicks,
 html[data-dfp] .badge-notification.clicks {
@@ -261,7 +211,6 @@ html[data-dfp] .badge-notification.clicks {
   color: var(--dfp-text-3);
   font-size: 0.68rem;
   font-weight: var(--dfp-fw-normal);
-  font-variant-numeric: tabular-nums;
   padding: 0 5px;
   border-radius: var(--dfp-r-full);
   margin-inline-start: 5px;
@@ -269,21 +218,10 @@ html[data-dfp] .badge-notification.clicks {
   line-height: 1.5;
 }
 
-/* ── Bare media ──────────────────────────────────────────────────────────
- * Images posted without a lightbox wrapper, plus any raw video element. */
+/* ── Bare media ─────────────────────────────────────────────────────────── */
 
 /* ── Native <video> ──────────────────────────────────────────────────────
- *
- * Honest scope note: the play/scrub/volume bar Chrome draws on a `<video
- * controls>` element lives in a closed UA shadow root. It cannot be restyled
- * from here — replacing it means rendering a custom player in JS, which is a
- * feature, not a stylesheet change. What CSS *can* own is the frame around it
- * and the idle state before playback, which is what most of a post's video
- * actually looks like most of the time.
- *
- * `background: #000` matters more than it sounds: without it a video whose
- * aspect ratio does not match its box letterboxes against the post surface,
- * so the frame edges look ragged. Black reads as intentional. */
+ * Its controls sit in a closed shadow root, so only the frame is styled. */
 
 html[data-dfp] .cooked video {
   display: block;
@@ -299,9 +237,6 @@ html[data-dfp] .cooked video {
     border-color var(--dfp-dur-2) var(--dfp-ease);
 }
 
-/* Idle — before the first click — is the state people see most, so it gets the
- * hover affordance: the frame lifts to say "this is playable". Once playing,
- * `:hover` still applies but the moving image dominates anyway. */
 html[data-dfp] .cooked video:hover {
   border-color: var(--dfp-border-strong);
   box-shadow: var(--dfp-e-2);
@@ -330,27 +265,7 @@ html[data-dfp] .cooked img.emoji {
 }
 
 /* ── Uploaded audio ──────────────────────────────────────────────────────
- * Discourse cooks an uploaded sound to a bare native player — verified in a
- * real post's `cooked`:
- *
- *   <p><audio preload="metadata" controls>
- *        <source src="…wav"><a href="…">fallback</a>
- *      </audio></p>
- *
- * No wrapper class, and the control panel lives in a *closed* shadow root
- * (`element.shadowRoot` is null), so there is no way to rebuild it and no way
- * to reach inside it except through Chrome's `::-webkit-media-controls-*`
- * pseudo-elements.
- *
- * The default is a 300px-wide light-grey pill that sits in the middle of a dark
- * post looking like it was pasted in from another site. Two things fix most of
- * that without touching the shadow DOM at all: give it the full measure, and
- * put it on the same surface as every other media block here.
- *
- * The `::-webkit-` rules are non-standard and Chrome could drop them. That is
- * an acceptable bet because the failure mode is graceful — the panel reverts to
- * its own dark background inside our bordered, full-width, correctly-rounded
- * box, which is still better than the default. Nothing here is load-bearing. */
+ * A bare native player; only Chrome's non-standard ::-webkit- rules reach inside. */
 
 html[data-dfp] .cooked audio {
   inline-size: 100%;
@@ -360,15 +275,12 @@ html[data-dfp] .cooked audio {
   border: 1px solid var(--dfp-border);
   border-radius: var(--dfp-r-md);
   background: var(--dfp-surface-2);
-  /* Keeps Chrome's own icons light. Already inherited on the dark themes; set
-   * explicitly so the light theme gets dark icons rather than inheriting ours. */
+  /* Lets the player's own icons follow the theme. */
   color-scheme: light dark;
-  /* Colours the scrubber and volume slider on browsers that honour it. */
   accent-color: var(--dfp-accent);
 }
 
-/* The enclosure paints over the element's own corners, so it has to be rounded
- * too or the background squares off inside our border. */
+/* The enclosure paints over the element's corners, so it is rounded too. */
 html[data-dfp] .cooked audio::-webkit-media-controls-enclosure {
   border-radius: var(--dfp-r-md);
   background: transparent;
@@ -378,32 +290,15 @@ html[data-dfp] .cooked audio::-webkit-media-controls-panel {
   background: var(--dfp-surface-2);
 }
 
-/* The fallback anchor only renders when the browser cannot play the file; it
- * should read as a download link, not as bare blue text on a panel. */
+/* The fallback link, shown only when the file can't play. */
 html[data-dfp] .cooked audio a {
   color: var(--dfp-accent);
 }
 
 /* ── Roblox asset references ─────────────────────────────────────────────
- *
- * `rbxassetid://1234567` and roblox.com/library links, turned into a link plus
- * a thumbnail on hover. The module is
- * src/discourse/modules/asset-preview.ts; the header there explains why the
- * thumbnail is a bare <img> against a redirect endpoint and never a fetch.
- *
- * Two rules the shape of this depends on:
- *
- *   - nothing is shown at rest. A post quoting eight sound ids must not become
- *     a wall of eight images, which is the same judgement the language label
- *     (code.css) and the findings bar (code-intel's addSummary) already made.
- *   - the card is mounted only once its image has loaded, so there is no
- *     empty, loading or broken state for this stylesheet to describe. If the
- *     asset is gone, the reference is simply a link. */
+ * Links from asset-preview.ts; the hover card mounts only once its image loads. */
 
-/* Dotted, matching .dfp-doc-link, and for the same reason: a solid underline on
- * every asset id would turn a list of sound ids into a wall of blue. It should
- * be findable on hover, not shouted — and `color: inherit` keeps an id sitting
- * inside inline <code> looking like code. */
+/* Dotted like .dfp-doc-link; inherits colour so an id inside code looks like code. */
 html[data-dfp] .cooked .dfp-asset {
   color: inherit;
   text-decoration: underline dotted;
@@ -418,27 +313,8 @@ html[data-dfp] .cooked .dfp-asset:focus-visible {
   text-decoration-color: var(--dfp-accent);
 }
 
-/* The hover card.
- *
- * Fixed and parented to <body> — inside `.cooked` it would be clipped by the
- * `overflow-x: auto` on code blocks, and by anything Discourse gives a
- * transform, which re-anchors `position: fixed` to itself.
- *
- * `top`/`left` rather than the logical properties used everywhere else in this
- * file, because the module computes physical viewport coordinates: JS sets
- * `translate` and this sets the origin those coordinates are measured from. A
- * logical origin would flip out from under them under `dir="rtl"`.
- *
- * No z-index here. The card opened downward from a link in the post column,
- * where nothing was stacked — until composer.ts marked its "Already asked?"
- * rows inside the fixed, z-400 `#reply-control`. entity-cards.css gives both
- * hover-card hosts their one layer (990) and records why; this rule stays at
- * auto so the reason lives in one place.
- *
- * No entry animation either. polish.css owns the settle animation and the
- * motion opt-out that switches it off, and both are lists of class names this
- * file cannot add to — an animation declared here would keep running for
- * someone who asked for no motion at all. */
+/* The hover card. Physical top/left, since the script sets viewport coordinates.
+ * z-index is in entity-cards.css; animating here would dodge the motion opt-out. */
 html[data-dfp] .dfp-asset-preview {
   position: fixed;
   top: 0;
@@ -448,12 +324,9 @@ html[data-dfp] .dfp-asset-preview {
   border: 1px solid var(--dfp-border);
   border-radius: var(--dfp-r-md);
   box-shadow: var(--dfp-e-2);
-  /* The card is exactly its image; without this the line box adds a few pixels
-   * of descender space under it and the padding stops looking even. */
+  /* No line box, so no descender gap under the image. */
   line-height: 0;
-  /* Never eats the click meant for the link it is describing, and cannot be
-   * hovered onto — which is what removes the close-delay bookkeeping a card you
-   * can move into needs. */
+  /* Never takes the link's click and can't be hovered, so no close delay is needed. */
   pointer-events: none;
 }
 
@@ -461,31 +334,16 @@ html[data-dfp] .dfp-asset-preview img {
   display: block;
   inline-size: auto;
   block-size: auto;
-  /* 150px against a 250px source: the extra pixels are for 2× displays. Big
-   * enough to tell a decal from a mesh from a UI sprite, which is the whole
-   * job, and small enough not to cover the sentence it came from. */
   max-inline-size: 150px;
   max-block-size: 150px;
   border-radius: var(--dfp-r-xs);
-  /* Decals and UI sprites are transparent PNGs. Without a plate underneath, a
-   * white logo on transparency is invisible on the dark themes and a dark one
-   * vanishes on light. */
+  /* A plate behind transparent images, which would vanish on some themes. */
   background: var(--dfp-surface-3);
 }
 
-/* ── Games get a different card, because a game is not a square ────────────
- *
- * Through the asset endpoint a place comes back as its icon — a square logo
- * that tells you almost nothing. The game endpoints answer with the 768×432
- * splash people actually recognise, plus the two facts a reader on this forum
- * wants about a linked game: who made it and how big it is.
- *
- * Wider than the asset card at 260px, because a 16:9 image at 150px is 84px
- * tall and unreadable, and because there is now a line of text under it that
- * needs somewhere to sit. Still far short of covering the sentence it came from. */
+/* ── Game cards ─────────────────────────────────────────────────────────── */
 html[data-dfp] .dfp-asset-preview--game {
-  /* The asset card is exactly its image and kills the line box for it. This one
-   * has real text in it and needs leading back. */
+  /* Holds text, so it gets its line height back. */
   line-height: var(--dfp-lh-body);
   padding: 3px 3px var(--dfp-s-2);
 }
@@ -504,16 +362,11 @@ html[data-dfp] .dfp-asset-preview__title {
   color: var(--dfp-text);
   font-size: var(--dfp-fs-sm);
   font-weight: var(--dfp-fw-semibold);
-  /* Roblox game names run long and are frequently decorative. One line, cut
-   * cleanly — the card is an identification aid, not a listing. */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* The creator is the line allowed to lose its tail. Studio names run long and
- * decorative — "Eurotunnel | Le Shuttle" — and of the three lines here it is
- * the one a reader can most afford to see clipped. */
 html[data-dfp] .dfp-asset-preview__by {
   padding-inline: var(--dfp-s-1);
   max-inline-size: 260px;
@@ -524,13 +377,11 @@ html[data-dfp] .dfp-asset-preview__by {
   text-overflow: ellipsis;
 }
 
-/* The counts get their own line so a long studio name can never push them off
- * the end, which is exactly what happened when all three shared one row. */
+/* Its own line, so a long creator name can't push the counts out. */
 html[data-dfp] .dfp-asset-preview__meta {
   padding-inline: var(--dfp-s-1);
   max-inline-size: 260px;
   color: var(--dfp-text-3);
   font-size: var(--dfp-fs-xs);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

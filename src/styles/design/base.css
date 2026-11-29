@@ -1,0 +1,515 @@
+/* Design language for site-wide controls, after Roblox's Foundation design system. */
+
+/* ── Site-wide primitives ─────────────────────────────────────────────────
+ * Element and select-kit rules use :where() so heavier component resets still win. */
+
+html[data-dfp][data-dfp-theme] {
+  /* Discourse's own hover and selected fills, read by its menus and rows. */
+  --hover: var(--dfp-shift-200);
+  --d-hover: var(--dfp-shift-200);
+  --d-selected: var(--dfp-shift-300);
+
+  --header_background: var(--dfp-bg);
+}
+
+/* ── Page ─────────────────────────────────────────────────────────────── */
+
+html[data-dfp][data-dfp-theme] body {
+  font-family: var(--dfp-font, var(--font-family));
+}
+
+/* Roblox's Creator Hub bar and its menus stay dark but inherit our text colours. */
+html[data-dfp][data-dfp-theme] #creator_hub_navigation_rbx,
+html[data-dfp][data-dfp-theme] #creator_hub_navigation_rbx a:visited,
+html[data-dfp][data-dfp-theme] [id^="top-navigation-dropdown-tab-menu-"] a,
+html[data-dfp][data-dfp-theme] [id^="top-navigation-dropdown-tab-menu-"] a:visited {
+  color: #f7f7f8;
+}
+
+/* ── Headings ───────────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] :where(h1, h2, h3, h4, h5, h6) {
+  font-weight: var(--dfp-fw-bold);
+  text-transform: none;
+}
+
+html[data-dfp][data-dfp-theme] :where(h1, h2, h3) {
+  letter-spacing: -0.01em;
+}
+
+/* ── Links ────────────────────────────────────────────────────────────────
+ * Weight and hover underline apply to running text only, not to rows or titles. */
+html[data-dfp][data-dfp-theme] :where(a) {
+  text-underline-offset: 4px;
+}
+
+html[data-dfp][data-dfp-theme]
+  :where(.cooked, .d-editor-preview, .alert, .d-modal__body)
+  a:where(:not(.mention, .mention-group, .hashtag-cooked, .btn, .badge-category__wrapper, pre a, code a)) {
+  /* The weight tokens have no 500. */
+  font-weight: 500;
+  text-decoration: none;
+}
+
+html[data-dfp][data-dfp-theme]
+  :where(.cooked, .d-editor-preview, .alert, .d-modal__body)
+  a:where(:not(.mention, .mention-group, .hashtag-cooked, .btn, .badge-category__wrapper, pre a, code a)):where(:hover) {
+  text-decoration: underline;
+}
+
+/* ── Buttons ──────────────────────────────────────────────────────────────
+ * Flat and icon-only rules come first so the filled variants win their ties. */
+
+/* Only labelled flat buttons go bold: an icon-only one holds just a badge count. */
+html[data-dfp][data-dfp-theme] .btn-flat {
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .btn-flat:where(.btn-text, .btn-icon-text) {
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .btn-flat:hover,
+html[data-dfp][data-dfp-theme] .btn-transparent:hover {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .btn-flat:active,
+html[data-dfp][data-dfp-theme] .btn-transparent:active {
+  background: var(--dfp-shift-300);
+}
+
+html[data-dfp][data-dfp-theme] .btn:where(.no-text, .btn-icon) {
+  border-radius: var(--dfp-r-full);
+}
+
+html[data-dfp][data-dfp-theme] .btn:where(.no-text, .btn-icon):not(.btn-default, .btn-primary, .btn-danger) {
+  background: transparent;
+  border-color: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .btn:where(.no-text, .btn-icon):hover {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .btn:where(.no-text, .btn-icon):active {
+  background: var(--dfp-shift-300);
+}
+
+html[data-dfp][data-dfp-theme] .btn-default {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+  color: var(--dfp-text);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .btn-default:hover {
+  background: var(--dfp-shift-400);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+/* The topic progress bar floats over posts, so its fill is laid on the page colour. */
+html[data-dfp][data-dfp-theme] .with-topic-progress .btn-default {
+  background: linear-gradient(var(--dfp-shift-300), var(--dfp-shift-300)) var(--dfp-bg);
+}
+
+html[data-dfp][data-dfp-theme] .with-topic-progress .btn-default:hover {
+  background: linear-gradient(var(--dfp-shift-400), var(--dfp-shift-400)) var(--dfp-bg);
+}
+
+html[data-dfp][data-dfp-theme] .btn-primary {
+  background: var(--dfp-accent-strong);
+  border-color: transparent;
+  color: var(--dfp-on-accent);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .btn-primary:hover {
+  background: var(--dfp-accent-strong-hover);
+  color: var(--dfp-on-accent);
+}
+
+/* As light as controls.css's rule, so menus that flatten a danger row still win. */
+html[data-dfp][data-dfp-theme] :where(.btn-danger) {
+  background: var(--dfp-danger-fill);
+  color: var(--dfp-danger-fill-fg);
+}
+
+html[data-dfp][data-dfp-theme] .btn-danger {
+  border-color: transparent;
+  font-weight: var(--dfp-fw-bold);
+}
+
+/* Darkens on hover: a lighter layer drops the label under 4.5:1. */
+html[data-dfp][data-dfp-theme] .btn-danger:hover {
+  background: color-mix(in srgb, var(--dfp-danger-fill) 92%, #000);
+  color: var(--dfp-danger-fill-fg);
+}
+
+/* The topic list's reply count is a .btn-link too, but keeps its own hover. */
+html[data-dfp][data-dfp-theme] .btn-link {
+  background: transparent;
+  color: var(--dfp-accent);
+  font-weight: 500;
+}
+
+html[data-dfp][data-dfp-theme] .btn-link:where(:not(.badge-posts)):hover {
+  background: transparent;
+  color: var(--dfp-accent);
+  text-decoration: underline;
+}
+
+/* Disabled buttons keep their resting look on hover; interactive.css repaints them. */
+html[data-dfp][data-dfp-theme] .btn:is(:disabled, .disabled):hover {
+  border-color: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .btn:where(.btn-flat, .btn-transparent, .no-text, .btn-icon):not(.btn-default, .btn-primary, .btn-danger):is(:disabled, .disabled):hover {
+  background: transparent;
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .btn-default:is(:disabled, .disabled):hover {
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .btn-primary:is(:disabled, .disabled):hover {
+  background: var(--dfp-accent-strong);
+  color: var(--dfp-on-accent);
+}
+
+html[data-dfp][data-dfp-theme] .btn-danger:is(:disabled, .disabled):hover {
+  background: var(--dfp-danger-fill);
+  color: var(--dfp-danger-fill-fg);
+}
+
+/* ── Inputs ───────────────────────────────────────────────────────────────
+ * The focus edge is the link blue: the button blue is under 3:1 on popovers. */
+html[data-dfp][data-dfp-theme] input:where([type="text"], [type="search"], [type="email"], [type="password"], [type="number"]),
+html[data-dfp][data-dfp-theme] textarea,
+html[data-dfp][data-dfp-theme] select {
+  background: transparent;
+  border-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] input:where([type="text"], [type="search"], [type="email"], [type="password"], [type="number"]):where(:hover),
+html[data-dfp][data-dfp-theme] textarea:where(:hover),
+html[data-dfp][data-dfp-theme] select:where(:hover) {
+  border-color: var(--dfp-stroke-emphasis);
+}
+
+html[data-dfp][data-dfp-theme] input:where(:focus),
+html[data-dfp][data-dfp-theme] textarea:where(:focus),
+html[data-dfp][data-dfp-theme] select:where(:focus) {
+  border-color: var(--dfp-accent);
+  box-shadow: none;
+}
+
+/* Fields that components gave their own surface and halo. */
+html[data-dfp][data-dfp-theme] .floating-search-input-wrapper,
+html[data-dfp][data-dfp-theme] .search-advanced-options input[type="date"] {
+  background: transparent;
+  border-color: var(--dfp-stroke-default);
+  border-radius: var(--dfp-r-sm);
+}
+
+html[data-dfp][data-dfp-theme] .search-advanced-options input[type="date"]:focus {
+  border-color: var(--dfp-accent);
+  box-shadow: none;
+}
+
+html[data-dfp][data-dfp-theme] input:where([type="checkbox"], [type="radio"]) {
+  accent-color: var(--dfp-accent-strong);
+}
+
+/* ── Select kit ───────────────────────────────────────────────────────────
+ * A select header is drawn as a field; icon-only headers stay icon buttons. */
+html[data-dfp][data-dfp-theme] :where(.select-kit) .select-kit-header {
+  background: transparent;
+  border-color: var(--dfp-stroke-default);
+  color: var(--dfp-text);
+  font-weight: var(--dfp-fw-normal);
+}
+
+html[data-dfp][data-dfp-theme] :where(.select-kit) .select-kit-header:where(:not(.no-text, .btn-icon)):hover {
+  background: transparent;
+  border-color: var(--dfp-stroke-emphasis);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .select-kit.is-expanded :where(.select-kit-header:not(.no-text, .btn-icon)) {
+  border-color: var(--dfp-accent);
+}
+
+html[data-dfp][data-dfp-theme] .select-kit.is-expanded :where(.select-kit-header.no-text, .select-kit-header.btn-icon) {
+  background: var(--dfp-shift-300);
+}
+
+html[data-dfp][data-dfp-theme] :where(.select-kit) .select-kit-body {
+  background: var(--dfp-popover);
+  border-color: var(--dfp-popover-edge);
+  border-radius: var(--dfp-r-sm);
+  box-shadow: var(--dfp-e-3);
+}
+
+html[data-dfp][data-dfp-theme] :where(.select-kit) .select-kit-row {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp][data-dfp-theme] :where(.select-kit) .select-kit-row:hover,
+html[data-dfp][data-dfp-theme] :where(.select-kit) .select-kit-row.is-highlighted {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] :where(.select-kit) .select-kit-row.is-selected {
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] :where(.select-kit) .select-kit-row.is-selected.is-highlighted {
+  background: var(--dfp-shift-400);
+}
+
+/* controls.css sets the /top period chooser to 13px with a heavier selector. */
+html[data-dfp][data-dfp-theme] .select-kit.period-chooser .select-kit-row,
+html[data-dfp][data-dfp-theme] .select-kit.period-chooser .period-title {
+  font-size: var(--dfp-fs-sm);
+}
+
+/* ── Modals ─────────────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .d-modal__container {
+  background: var(--dfp-popover);
+  border-color: var(--dfp-popover-edge);
+  border-radius: var(--dfp-r-sm);
+  box-shadow: var(--dfp-e-3);
+}
+
+html[data-dfp][data-dfp-theme] .d-modal__backdrop {
+  background: var(--dfp-scrim-modal);
+  backdrop-filter: none;
+}
+
+html[data-dfp][data-dfp-theme] .d-modal__header,
+html[data-dfp][data-dfp-theme] .d-modal__footer {
+  border-color: var(--dfp-divider);
+}
+
+html[data-dfp][data-dfp-theme] .d-modal__title-text {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-xl);
+  font-weight: var(--dfp-fw-bold);
+  letter-spacing: -0.01em;
+}
+
+/* ── Tooltips ─────────────────────────────────────────────────────────────
+ * Restates --secondary and --primary-low for the arrow; keeps an edge over popovers. */
+html[data-dfp][data-dfp-theme] .fk-d-tooltip__content {
+  --secondary: var(--dfp-popover);
+  --primary-low: var(--dfp-stroke-default);
+  background: var(--dfp-popover);
+  border: 1px solid var(--dfp-stroke-default);
+  border-radius: var(--dfp-r-sm);
+  box-shadow: var(--dfp-e-3);
+  color: var(--dfp-text);
+}
+
+/* ── Badges and counters ────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .badge-notification:where(:not(.clicks, .new-topic)) {
+  background: var(--dfp-accent-strong);
+  color: var(--dfp-on-accent);
+}
+
+/* "New topic" is a dot, not a count. Its text is a space, or "new" at trust level 0;
+ * the flex row drops the space and sets the word after the dot. */
+html[data-dfp][data-dfp-theme] .badge-notification.new-topic {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--dfp-accent);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  line-height: 1;
+  vertical-align: middle;
+}
+
+/* The link blue, not the button blue: it holds 3:1 on the highlighted row. */
+html[data-dfp][data-dfp-theme] .badge-notification.new-topic::before {
+  content: "";
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--dfp-accent);
+}
+
+/* ── Callouts ───────────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .alert {
+  padding: 6px var(--dfp-s-4);
+  background: var(--dfp-shift-200);
+  border-color: transparent;
+  border-radius: var(--dfp-r-sm);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .alert-info {
+  background: color-mix(in srgb, var(--dfp-accent-strong) 16%, transparent);
+  border-color: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .alert-success {
+  background: var(--dfp-success-tint);
+  border-color: transparent;
+}
+
+html[data-dfp][data-dfp-theme] .alert-warning {
+  background: var(--dfp-warning-tint);
+  border-color: transparent;
+}
+
+/* Tinted from the alert fill: --dfp-danger is the lighter text red. */
+html[data-dfp][data-dfp-theme] .alert-error,
+html[data-dfp][data-dfp-theme] .alert-danger {
+  background: var(--dfp-alert-tint);
+  border-color: transparent;
+}
+
+/* The plain link blue is under 4.5:1 on the amber and green tints. */
+html[data-dfp][data-dfp-theme] .alert a:where(:not(.btn)) {
+  color: var(--dfp-accent-on-tint);
+}
+
+/* ── Header ───────────────────────────────────────────────────────────────
+ * hard.css pins a see-through background-color !important; an image layer covers it. */
+html[data-dfp][data-dfp-theme] .d-header {
+  background-image: linear-gradient(var(--dfp-bg), var(--dfp-bg));
+  backdrop-filter: none;
+  border-bottom-color: var(--dfp-stroke-muted);
+}
+
+/* The circle is scoped to .icons: the dropdown panels also sit inside .d-header. */
+html[data-dfp][data-dfp-theme] .d-header .icons .icon {
+  border-radius: var(--dfp-r-full);
+}
+
+html[data-dfp][data-dfp-theme] .d-header .icon:hover,
+html[data-dfp][data-dfp-theme] .d-header .btn:where(:not(.btn-primary, .btn-default, .btn-danger)):hover {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+/* An open dropdown's toggle, without the tab border Discourse joins to its panel. */
+html[data-dfp][data-dfp-theme] .d-header .icons :is(.active .icon, .icon.active) {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .d-header .header-dropdown-toggle .badge-notification {
+  background: var(--dfp-accent-strong);
+  color: var(--dfp-on-accent);
+}
+
+/* The Ctrl+K chip. */
+html[data-dfp][data-dfp-theme] .dfp-palette-btn {
+  background: var(--dfp-shift-200);
+  border-color: transparent;
+  border-radius: var(--dfp-r-full);
+  color: var(--dfp-text-2);
+  font-weight: var(--dfp-fw-medium);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-palette-btn:hover {
+  background: var(--dfp-shift-300);
+  border-color: transparent;
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-palette-btn kbd {
+  font-family: inherit;
+  font-weight: inherit;
+}
+
+/* ── Navigation rail ──────────────────────────────────────────────────────
+ * The hamburger menu's rows: the forum has no sidebar but reuses its classes there. */
+html[data-dfp][data-dfp-theme] .sidebar-wrapper:has(*) {
+  border-inline-end-color: var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .sidebar-section-header,
+html[data-dfp][data-dfp-theme] .sidebar-section-header-text {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+html[data-dfp][data-dfp-theme] .sidebar-section-link {
+  border-radius: var(--dfp-r-sm);
+  font-size: var(--dfp-fs-sm);
+}
+
+html[data-dfp][data-dfp-theme] .sidebar-section-link:hover {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .sidebar-section-link.active,
+html[data-dfp][data-dfp-theme] .sidebar-section-link--active {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+  font-weight: var(--dfp-fw-medium);
+}
+
+html[data-dfp][data-dfp-theme] .sidebar-section-link:is(.active, .sidebar-section-link--active):hover {
+  background: var(--dfp-shift-300);
+}
+
+/* A dot replaces the square, whose inline fill only !important could beat;
+ * the ring keeps near-black and near-white categories visible. */
+html[data-dfp][data-dfp-theme] .sidebar-section-link-prefix.square .prefix-square,
+html[data-dfp][data-dfp-theme] .sidebar-section-link-prefix.square .prefix-badge {
+  display: none;
+}
+
+html[data-dfp][data-dfp-theme] .sidebar-section-link-prefix.square::before {
+  content: "";
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: inset 0 0 0 1px var(--dfp-swatch-ring);
+}
+
+/* Lock after the name, before the unread suffix, so truncation never hides it. */
+html[data-dfp][data-dfp-theme] .sidebar-section-link:has(.sidebar-section-link-prefix.square .prefix-badge.d-icon-lock)::after {
+  content: "";
+  order: 0;
+  flex: 0 0 auto;
+  inline-size: 10px;
+  block-size: 10px;
+  margin-inline-start: 6px;
+  background: var(--dfp-text-3);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 448 512'%3E%3Cpath d='M144 144v48h160v-48c0-44.2-35.8-80-80-80s-80 35.8-80 80zm-64 48v-48C80 64.5 144.5 0 224 0s144 64.5 144 144v48h16c35.3 0 64 28.7 64 64v192c0 35.3-28.7 64-64 64H64c-35.3 0-64-28.7-64-64V256c0-35.3 28.7-64 64-64h16z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 448 512'%3E%3Cpath d='M144 144v48h160v-48c0-44.2-35.8-80-80-80s-80 35.8-80 80zm-64 48v-48C80 64.5 144.5 0 224 0s144 64.5 144 144v48h16c35.3 0 64 28.7 64 64v192c0 35.3-28.7 64-64 64H64c-35.3 0-64-28.7-64-64V256c0-35.3 28.7-64 64-64h16z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+html[data-dfp][data-dfp-theme] .sidebar-section-link:has(.sidebar-section-link-prefix.square .prefix-badge.d-icon-lock) .sidebar-section-link-suffix {
+  order: 1;
+}
+
+/* ── Loading skeleton ───────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .dfp-skel {
+  background: var(--dfp-shift-300);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-skel::after {
+  background-image: linear-gradient(100deg, transparent 20%, var(--dfp-shift-200) 50%, transparent 80%);
+}

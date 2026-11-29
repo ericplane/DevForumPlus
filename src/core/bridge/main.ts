@@ -1,8 +1,8 @@
+import { routeTo } from "../../discourse/navigation";
 import {
   MAIN_READY_TYPE,
   isHandshake,
   isInbound,
-  isRoutePath,
   type Diagnostics,
   type Request,
 } from "./protocol";
@@ -15,59 +15,12 @@ import {
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
-/**
- * `Omit` over a union collapses it to the keys all members share, which would
- * silently drop `module` and `diagnostics` from the request type. Distributing
- * over the union first keeps each variant intact.
- */
+/** `Omit` per union member; plain `Omit` collapses a union to its shared keys. */
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 type OutgoingRequest = DistributiveOmit<Request, "id">;
 
-/** The shape of `require("discourse/lib/url")`, as far as this file reads it. */
-interface DiscourseUrlModule {
-  default?: { routeTo?: (path: string) => unknown };
-}
-
-/**
- * Hand a same-origin path to Discourse's router, the way an intercepted link
- * click would be.
- *
- * `window.require` is the AMD loader boot.ts already reads; the module is the
- * one Discourse's own click interceptor calls into. Anything short of a
- * function there — the loader missing on the css-only rung, the module not yet
- * defined before boot, a future rename — falls back to a document load, which
- * is exactly what the palette did before and is never wrong, only slow. The
- * path is re-checked here rather than trusted from the port, see protocol.ts.
- *
- * Nothing in here may throw: this runs inside a MessagePort callback in the
- * page's world, and an exception would surface in the forum's console blamed
- * on the forum.
- */
-function routeTo(href: string): void {
-  if (!isRoutePath(href)) return;
-  try {
-    const mod = window.require?.("discourse/lib/url") as DiscourseUrlModule | undefined;
-    const url = mod?.default;
-    if (url && typeof url.routeTo === "function") {
-      url.routeTo(href);
-      return;
-    }
-  } catch {
-    // Fall through to the document load.
-  }
-  location.assign(href);
-}
-
-/**
- * MAIN-world half of the bridge.
- *
- * Ordering between two content scripts injected into different worlds at the
- * same `run_at` is not guaranteed, so neither side may assume it went first.
- * Both are idempotent: MAIN announces itself *and* listens, ISOLATED offers a
- * port immediately *and* re-offers whenever it sees MAIN's announcement. The
- * first port to arrive wins; later ones are closed.
- */
+/** The MAIN half of the bridge. Either world may load first; the first port offered wins. */
 export class MainBridge {
   private port: MessagePort | null = null;
   private nextId = 1;
@@ -90,7 +43,7 @@ export class MainBridge {
     if (!offered) return;
 
     if (this.port) {
-      // Already bridged. Decline politely rather than swapping mid-flight.
+      // Already bridged; keep the current port.
       offered.close();
       return;
     }
@@ -99,7 +52,6 @@ export class MainBridge {
     this.port.onmessage = this.onPortMessage;
     this.port.start();
 
-    // Anything requested before the bridge came up goes out now, in order.
     for (const req of this.queue.splice(0)) this.port.postMessage(req);
   };
 
@@ -136,7 +88,7 @@ export class MainBridge {
       if (this.port) this.port.postMessage(full);
       else this.queue.push(full);
 
-      // The bridge is local; if it has not answered in 5s it is not going to.
+      // The bridge is local, so 5s without a reply means none is coming.
       setTimeout(() => {
         if (this.pending.delete(id)) reject(new Error(`dfp: bridge timeout (${full.t})`));
       }, 5000);
@@ -162,17 +114,13 @@ export class MainBridge {
     }
   }
 
-  /* Fire-and-forget, like its two neighbours below — but it was the one that
-   * forgot to swallow the rejection, and `send` rejects on a 5s timeout. While
-   * the validator was dropping this message the reply never came, so every
-   * clean install of a previously-struck module raised an unhandled rejection
-   * five seconds later, in the page's own console, blamed on the forum. */
+  // Fire-and-forget; the catch keeps a timeout out of the page's console.
   clearStrike(module: ModuleId): void {
     void this.send({ t: "strikes:clear", module }).catch(() => {});
   }
 
-  bumpStrike(module: ModuleId, ms: number): void {
-    void this.send({ t: "strikes:bump", module, ms }).catch(() => {});
+  bumpStrike(module: ModuleId, ms: number, windowMs?: number): void {
+    void this.send({ t: "strikes:bump", module, ms, windowMs }).catch(() => {});
   }
 
   pushDiagnostics(diagnostics: Diagnostics): void {

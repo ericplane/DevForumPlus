@@ -1,13 +1,5 @@
-/**
- * Strip documentation comments out of declarativeNetRequest rulesets.
- *
- * Chrome validates rule objects strictly and rejects unknown keys, so `_comment`
- * cannot ship. But a bare urlFilter with no explanation is exactly the kind of
- * rule that gets copied wrong later — this one already shipped once matching the
- * wrong host — so the source keeps its reasoning and the build removes it.
- *
- * Run: npm run rules (invoked by `npm run build`)
- */
+// Copies the declarativeNetRequest rulesets to public/rules/ without their `_comment` keys,
+// which Chrome rejects. Run: npm run rules (part of `npm run build`)
 
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

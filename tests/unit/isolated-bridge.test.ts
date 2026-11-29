@@ -1,27 +1,8 @@
-/**
- * The ISOLATED bridge's request handler, driven through a real MessageChannel
- * against a chrome stub.
- *
- * Two orderings live here that nothing else can see:
- *
- *   1. `diag:push` must hand the diagnostics to the in-page handler BEFORE it
- *      touches storage. It used to `await chrome.storage.session.set` first,
- *      inside the same try as the handler call — and on Firefox that set
- *      throws (its content scripts cannot use storage.session), so the handler
- *      never ran: the popup said "No data" on every page and the overlay's
- *      module rows stayed empty, forever, with no error anywhere.
- *
- *   2. `strikes:bump` and `strikes:clear` are read-modify-writes on one key.
- *      Two watchers striking in the same frame send two bumps that were both
- *      in flight at once; both read the same counter and the second write
- *      overwrote the first. The count was one, not two.
- *
- * The stubs are the smallest thing the constructor and these handlers touch:
- * a `window` that hands back the offered port, and a `chrome.storage` whose
- * areas can be made to throw or to yield between read and write.
- */
+/** The ISOLATED bridge's request handler, via a real MessageChannel and a chrome stub.
+ * diag:push must reach the handler before storage; strike writes must not lose updates. */
 
 import type { Diagnostics, Response } from "../../src/core/bridge/protocol";
+import { createStrikeWriter } from "../../src/core/strike-writer";
 
 let pass = 0;
 let fail = 0;
@@ -41,10 +22,7 @@ interface AreaOptions {
   slow?: boolean;
 }
 
-/* One chronological log shared by every storage area AND the diagnostics
- * handler, because the assertion that matters is which of them ran first. A
- * per-area log concatenated with the handler's cannot tell — it once let a
- * mutant with the old storage-first ordering pass. */
+/* One log for every storage area and the handler, so a test can see which ran first. */
 const timeline: string[] = [];
 
 function area(name: string, opts: AreaOptions = {}) {
@@ -52,10 +30,10 @@ function area(name: string, opts: AreaOptions = {}) {
   const tick = () => new Promise<void>((r) => setTimeout(r, 0));
   return {
     data,
-    async get(key: string): Promise<Store> {
+    async get(key: string | string[]): Promise<Store> {
       if (opts.unavailable) throw new Error("storage area unavailable");
       if (opts.slow) await tick();
-      return key in data ? { [key]: data[key] } : {};
+      return Object.fromEntries((Array.isArray(key) ? key : [key]).filter((k) => k in data).map((k) => [k, data[k]]));
     },
     async set(items: Store): Promise<void> {
       timeline.push(`${name}.set:${Object.keys(items).join(",")}`);
@@ -63,8 +41,9 @@ function area(name: string, opts: AreaOptions = {}) {
       if (opts.slow) await tick();
       Object.assign(data, items);
     },
-    async remove(key: string): Promise<void> {
-      delete data[key];
+    async remove(key: string | string[]): Promise<void> {
+      if (opts.unavailable) throw new Error("storage area unavailable");
+      for (const k of Array.isArray(key) ? key : [key]) delete data[k];
     },
   };
 }
@@ -72,9 +51,18 @@ function area(name: string, opts: AreaOptions = {}) {
 let session = area("session");
 let local = area("local");
 let offered: MessagePort | null = null;
+// The worker's one strike queue; the adapter reads whichever `local` is current.
+const workerWrite = createStrikeWriter({
+  get: keys => local.get(keys), set: items => local.set(items), remove: keys => local.remove(keys),
+}, () => "1.4.0");
+const runtimeMessages: unknown[] = [];
 
 const g = globalThis as Record<string, unknown>;
 g["chrome"] = {
+  runtime: {
+    getManifest: () => ({ version: "1.4.0" }),
+    sendMessage(message: unknown) { runtimeMessages.push(message); return workerWrite(message); },
+  },
   storage: {
     get session() {
       return session;
@@ -85,17 +73,22 @@ g["chrome"] = {
     onChanged: { addListener() {}, removeListener() {} },
   },
 };
+/** Every port offered, in order, and the newest bridge's window listener. */
+const offers: MessagePort[] = [];
+let windowListener: ((event: unknown) => void) | null = null;
 g["window"] = {
   location: { origin: "https://devforum.roblox.com" },
-  addEventListener() {},
+  addEventListener(type: string, fn: (event: unknown) => void) {
+    if (type === "message") windowListener = fn;
+  },
   postMessage(_msg: unknown, _origin: string, transfer?: MessagePort[]) {
     offered = transfer?.[0] ?? null;
+    if (offered) offers.push(offered);
   },
 };
 
-/* Imported after the stubs exist. Neither module runs anything at import time,
- * but the constructor below reads `window` and `chrome` immediately. */
-const { IsolatedBridge, readDiagnostics } = await import("../../src/core/bridge/isolated");
+/* Imported after the stubs: the constructor reads `window` and `chrome` at once. */
+const { IsolatedBridge, MAX_OFFERS, readDiagnostics, readStrikeDetails, readStrikes, clearStrikes } = await import("../../src/core/bridge/isolated");
 
 const diagnostics: Diagnostics = {
   rung: "pre-boot",
@@ -107,7 +100,7 @@ const diagnostics: Diagnostics = {
   notes: [],
 };
 
-/** A bridge whose MAIN-side port we hold. Its handler writes to `timeline` like the storage stubs. */
+/** A bridge whose MAIN-side port we hold; its handler logs to `timeline`. */
 function bridge() {
   offered = null;
   timeline.length = 0;
@@ -223,6 +216,9 @@ console.log("\n── strike writes are serialised ─────────�
   const strikes = local.data["moduleStrikes"] as Record<string, number>;
   check(r1.ok && r2.ok, "both bumps are acknowledged");
   check(strikes["code-intel"] === 2, "two concurrent bumps count two, not one");
+  check(runtimeMessages.some(message => (message as { type?: string }).type === "dfp:strikes"), "performance mutations reach the central worker");
+  const detail = (await readStrikeDetails())["code-intel"];
+  check(detail?.version === "1.4.0" && detail.ms === 61 && detail.at <= Date.now(), "latest slow run retains its time, measurement and extension version");
 
   const [r3, r4] = await Promise.all([
     b.send({ t: "strikes:bump", module: "facepile", ms: 20 }),
@@ -235,11 +231,33 @@ console.log("\n── strike writes are serialised ─────────�
   b.port.close();
 }
 
-/* The palette's navigation. A transferred port says nothing about whether
- * anyone took it, so `route()` declines until MAIN has sent a request — the
- * one thing MAIN does on every rung of the boot ladder — and the palette loads
- * the document itself. Once MAIN has spoken, the path goes out as `nav:route`,
- * and only a same-origin path does. */
+console.log("\n── per-feature recovery preserves other features and user data ──────");
+{
+  local = area("local");
+  const b = bridge();
+  await b.send({ t: "strikes:bump", module: "code-intel", ms: 260, windowMs: 1000 });
+  await b.send({ t: "strikes:bump", module: "facepile", ms: 20 });
+  local.data["drafts"] = { body: "keep this" };
+  check((await readStrikeDetails())["code-intel"]?.windowMs === 1000, "burst measurement keeps its time window");
+  await clearStrikes("code-intel");
+  check((await readStrikes())["code-intel"] === undefined, "retry clears the selected feature");
+  check((await readStrikeDetails())["code-intel"] === undefined, "retry clears its old explanation too");
+  check((await readStrikes()).facepile === 1 && (await readStrikeDetails()).facepile?.ms === 20, "retry preserves another feature's warning and details");
+  check(JSON.stringify(local.data["drafts"]) === '{"body":"keep this"}', "retry does not touch user data");
+  await clearStrikes();
+  check(Object.keys(await readStrikes()).length === 0 && Object.keys(await readStrikeDetails()).length === 0, "reset all clears both performance records");
+  local.data["moduleStrikes"] = { "code-intel": 3, fake: 4, facepile: -1, "op-pin": Infinity };
+  check((await readStrikes())["code-intel"] === 3 && Object.keys(await readStrikes()).length === 1, "legacy numeric strikes remain readable; unknown and invalid counters are ignored");
+  local.data["moduleStrikeDetails"] = { "code-intel": { at: Date.now() + 10_000, ms: 260, version: "1.3.0" } };
+  check(Object.keys(await readStrikeDetails()).length === 0, "malformed or future details cannot become a misleading explanation");
+  local = area("local", { unavailable: true });
+  let rejected = false;
+  try { await clearStrikes("code-intel"); } catch { rejected = true; }
+  check(rejected, "failed storage makes retry report failure instead of pretending to recover");
+  b.port.close();
+}
+
+/* A sent port proves no listener, so route() declines until MAIN has sent a request. */
 console.log("\n── route(): declined until MAIN has spoken, then a push ──────────────");
 
 {
@@ -266,6 +284,52 @@ console.log("\n── route(): declined until MAIN has spoken, then a push ─�
   await new Promise((r) => setTimeout(r, 0));
   check(heard === 1, "…and neither reached the port");
   b.port.close();
+}
+
+console.log("── a MAIN that loads after the first offer still connects ───────────");
+
+{
+  session = area("session");
+  local = area("local");
+  offers.length = 0;
+  const instance = new IsolatedBridge();
+  const announce = () =>
+    windowListener?.({ source: g["window"], origin: "https://devforum.roblox.com", data: { type: "__dfp_main_ready__" } });
+  check(offers.length === 1, "the bridge offers a port at once");
+
+  // Nobody took that port: MAIN had not loaded. Now it loads and announces itself.
+  announce();
+  check(offers.length === 2, "MAIN_READY brings a fresh port on a new channel");
+  const port = offers[1]!;
+  port.start();
+  const reply = new Promise<Response>((resolve) => {
+    port.addEventListener("message", ((ev: MessageEvent) => resolve(ev.data as Response)) as EventListener, { once: true });
+  });
+  port.postMessage({ t: "strikes:get", id: 1 });
+  const res = await reply;
+  check(res.id === 1 && res.ok === true, `the request is answered on the port MAIN took (${JSON.stringify(res)})`);
+
+  const pushed = new Promise<Record<string, unknown>>((resolve) => {
+    port.addEventListener("message", ((ev: MessageEvent) => resolve(ev.data as Record<string, unknown>)) as EventListener, { once: true });
+  });
+  check(instance.route("/latest") === true, "route() works over the second port");
+  check((await pushed)["href"] === "/latest", "…and the push reaches it");
+
+  announce();
+  check(offers.length === 2, "once MAIN is connected, MAIN_READY offers nothing more");
+  for (const p of offers) p.close();
+}
+
+{
+  offers.length = 0;
+  new IsolatedBridge();
+  for (let i = 0; i < 10; i++) {
+    windowListener?.({ source: g["window"], origin: "https://devforum.roblox.com", data: { type: "__dfp_main_ready__" } });
+  }
+  check(offers.length === MAX_OFFERS, `offers stop at ${MAX_OFFERS}, since the page can post MAIN_READY too (${offers.length})`);
+  windowListener?.({ source: {}, origin: "https://devforum.roblox.com", data: { type: "__dfp_main_ready__" } });
+  check(offers.length === MAX_OFFERS, "…and a message from another window is ignored");
+  for (const p of offers) p.close();
 }
 
 console.log(`\n${fail === 0 ? "ALL PASS" : fail + " FAILING"} (${pass}/${pass + fail} checks)`);

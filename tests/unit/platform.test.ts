@@ -1,13 +1,6 @@
-import { MOD, chord, chordFor, modifierFor } from "../../src/isolated/platform";
+import { MOD, chord, chordFor, joinerFor, modifierFor } from "../../src/isolated/platform";
 
-/**
- * The modifier label, which is the whole of what platform.ts decides.
- *
- * The bug it replaced was a literal `⌘` shown to everyone, so the cases here
- * are the platform strings the two navigator APIs actually return — the
- * Chromium `userAgentData.platform` names and the frozen `navigator.platform`
- * ones — rather than a guess at what a platform string looks like.
- */
+/** The modifier label, checked on the strings both navigator platform APIs return. */
 
 let pass = 0;
 let fail = 0;
@@ -39,6 +32,10 @@ eq(chordFor("⌘", "K"), "⌘K", "Mac: glyph and key, no joiner");
 eq(chordFor("Ctrl", "K"), "Ctrl+K", "elsewhere: plus-joined");
 eq(chordFor("⌘", "⏎"), "⌘⏎", "Mac: enter");
 eq(chordFor("Ctrl", "⏎"), "Ctrl+⏎", "elsewhere: enter");
+
+console.log("── joinerFor ─────────────────────────────────────────────────────");
+eq(joinerFor("Ctrl"), "+", "Ctrl is joined to its key with a plus, as the header chip now draws it");
+eq(joinerFor("⌘"), "", "the Mac glyph takes no joiner");
 
 console.log("── the live values ───────────────────────────────────────────────");
 check(MOD === "⌘" || MOD === "Ctrl", `MOD resolves to one of the two labels  →  ${JSON.stringify(MOD)}`);

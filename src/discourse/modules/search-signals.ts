@@ -3,32 +3,12 @@ import type { PluginApi } from "../types";
 import { onDomChange } from "../dom-watch";
 import { OLD_AFTER, ageLabel } from "../../core/age";
 
-/**
- * Age marks on full-page search results.
- *
- * Search is where this forum's central problem bites hardest. A 2016 answer and
- * a 2025 answer are rendered identically, sorted by relevance rather than by
- * whether the advice still works, and search is the surface people arrive on
- * from Google. The topic list already marks dormant threads and old replies
- * already carry a caution; results had nothing.
- *
- * The date is in the DOM as text and nothing else — `span.date` inside
- * `.blurb`, carrying no `data-time` and no `title`. That is workable because of
- * how Discourse formats it: anything from a previous year states that year
- * ("Oct 2017", "Feb 2024"), and only current-year results use the short forms
- * ("Jun 1", "24d"). Measured on a real query: 39 of 50 results carried an
- * explicit year, and every one that did not was current-year.
- *
- * Two years matches `stale-answer`, and for the same reason — `task.wait`
- * landed in 2021, so anything older is likely to recommend an API that has
- * since been replaced.
- */
+// Age marks on full-page search results, read from each result's date text.
+// The date has no timestamp attribute; Discourse writes the year only for past years.
 
 const MARK = "data-dfp-age";
 
-/* The threshold and the label live in core/age.ts now, shared with the ⌘K
- * palette's search rows; re-exported so nothing that imported it from here
- * breaks. */
+// Re-exported for existing imports; it lives in core/age.ts.
 export { ageLabel };
 
 /** `"Oct 2017 -"` → a Date; `"Jun 1"` / `"24d"` → null (both current-year). */
@@ -52,8 +32,7 @@ function enhance(result: HTMLElement, now: number): void {
   const date = result.querySelector<HTMLElement>(".blurb .date");
   if (!date) return;
 
-  // Claim it either way, so a current-year result is not re-parsed on every
-  // mutation for the life of the page.
+  // Mark it either way, so current-year results aren't re-parsed on every mutation.
   result.setAttribute(MARK, "");
 
   const when = dateFromLabel(date.textContent ?? "", now);
@@ -70,8 +49,7 @@ function enhance(result: HTMLElement, now: number): void {
   const chip = document.createElement("span");
   chip.className = "dfp-search-age";
   chip.textContent = label;
-  /* After the date rather than before the title: the title is what you read
-   * first, and this is the qualifier you want a beat later. */
+  // After the date, so the title still reads first.
   date.after(chip);
 }
 
@@ -93,12 +71,11 @@ export function searchSignals(api: PluginApi): DfpModule {
         }
       };
 
-      // Deferred: 50 results parsed synchronously would be charged to install.
+      // Deferred, so parsing every result isn't charged to install.
       queueMicrotask(run);
       api.onPageChange(() => setTimeout(run, 150));
 
-      /* Results stream in as you scroll, and re-running a search replaces the
-       * whole list. */
+      // Results stream in on scroll, and a new search replaces the whole list.
       onDomChange((records) => {
         const now = Date.now();
         for (const rec of records) {

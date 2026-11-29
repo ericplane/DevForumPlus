@@ -1,43 +1,15 @@
 import type { DfpModule } from "../../core/registry";
 
-/**
- * Persist prefetched topic payloads so they survive a page reload.
- *
- * ── Scope, and why it is narrow ──────────────────────────────────────────
- * PLAN.md §4.5 describes rendering a cached list immediately and reconciling
- * when the live response lands. That is not what this does, and the difference
- * matters: reconciliation requires pushing a second response into Ember's data
- * flow after it has already rendered, and there is no supported way to do that.
- * Serving stale data with no reconciliation would leave the user looking at
- * old content with no indication and no correction. That is worse than waiting.
- *
- * So this caches **topic bodies only**, with a short TTL, for one specific
- * reason: a topic served from cache keeps receiving live updates over
- * Discourse's message-bus the moment it renders. New replies arrive normally.
- * Staleness is bounded by the TTL *and* self-correcting, which is exactly the
- * property topic lists do not have — so lists are deliberately excluded.
- *
- * The store is IndexedDB, on the page origin, capped and LRU-evicted. It never
- * leaves the device.
- */
+// Keeps prefetched topic payloads in IndexedDB so they survive a reload.
+// Topics only: the message bus corrects a stale topic; nothing corrects a stale list.
 
 const DB_NAME = "dfp";
 const STORE = "topics";
 const DB_VERSION = 1;
 
-/**
- * Short on purpose. Long enough to make back-navigation and reloads instant,
- * short enough that a cold open is never meaningfully behind.
- *
- * Exported because prefetch.ts must use the same number. It used to keep its
- * own 30s limit, so an entry this layer served at 45s was promoted into memory
- * and then refused at the click, and Discourse's request went to the server
- * anyway — the full 465ms median TTFB the prefetch exists to remove. For
- * two-thirds of this window the cache suppressed the prefetch that would have
- * worked. One number, checked through `isFresh`, on both sides.
- */
+/** Short, so a cached topic is never far behind; prefetch.ts must use the same limit. */
 export const TTL_MS = 90_000;
-/** Also the cap on what prefetch.ts holds in memory — never more than disk. */
+/** Also the cap on what prefetch.ts holds in memory. */
 export const MAX_ENTRIES = 20;
 
 /** The one freshness rule, for the disk read and the in-memory serve alike. */
@@ -54,6 +26,8 @@ export interface CachedTopic {
 }
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
+// Off until install runs: prefetch calls these even when warm-cache is disabled.
+let enabled = false;
 
 function openDb(): Promise<IDBDatabase | null> {
   dbPromise ??= new Promise((resolve) => {
@@ -66,7 +40,7 @@ function openDb(): Promise<IDBDatabase | null> {
         }
       };
       req.onsuccess = () => resolve(req.result);
-      // Private mode, disabled storage, corrupt profile — all non-fatal.
+      // Private mode, disabled storage or a corrupt profile: not fatal.
       req.onerror = () => resolve(null);
       req.onblocked = () => resolve(null);
     } catch {
@@ -81,6 +55,7 @@ function tx(db: IDBDatabase, mode: IDBTransactionMode): IDBObjectStore {
 }
 
 export async function readTopic(path: string): Promise<CachedTopic | null> {
+  if (!enabled) return null;
   const db = await openDb();
   if (!db) return null;
   return new Promise((resolve) => {
@@ -99,6 +74,7 @@ export async function readTopic(path: string): Promise<CachedTopic | null> {
 }
 
 export async function writeTopic(entry: CachedTopic): Promise<void> {
+  if (!enabled) return;
   const db = await openDb();
   if (!db) return;
   try {
@@ -146,15 +122,7 @@ export async function clearWarmCache(): Promise<void> {
   }
 }
 
-/**
- * The module itself only opens the database and prunes expired rows. Reads and
- * writes are driven by the prefetch transport, which is the only thing that
- * knows when a response is worth keeping — and it writes from both of its
- * paths, the hover fetch and the XHR Discourse actually loads a topic with.
- * Writing only from the hover was the reason "recently-read" meant
- * "recently-hovered": a topic opened from a notification or a search hit was
- * never here for the way back.
- */
+/** Enables storage and prunes expired rows; prefetch.ts does the reads and writes. */
 export function warmCache(): DfpModule {
   return {
     id: "warm-cache",
@@ -165,10 +133,9 @@ export function warmCache(): DfpModule {
     },
 
     install() {
+      enabled = true;
       void openDb().then(async (db) => {
         if (!db) return;
-        // Drop anything already stale so the store does not accumulate rows
-        // that will never be served.
         try {
           const store = tx(db, "readwrite");
           const cutoff = Date.now() - TTL_MS;

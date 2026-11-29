@@ -2,45 +2,10 @@ import type { DfpModule } from "../../core/registry";
 import type { PluginApi } from "../types";
 import { loadCategories, type SiteCategory } from "../site-data";
 
-/**
- * Say whether you can post here, before you write the post.
- *
- * PLAN.md §7.2 #10: Bug Reports and Feature Requests are group-gated. People
- * write a long, careful report and discover the gate at submit time.
- *
- * The plan's hook was `/g/{name}.json` plus the current user's groups, which
- * would have meant knowing which group guards which category — a mapping the
- * API does not publish and that would have to be hardcoded and would rot.
- * Verified today, there is a direct answer instead: an authenticated
- * `/site.json` returns `permission` on every category, computed for *you*.
- *
- *   permission === 1   you can create topics here
- *   permission null/2/3 you cannot
- *
- * Checked against reality on a real account: every child of Feature Requests
- * came back 1 (the account holds `AllowFeatureRequests`), and every child of
- * Bug Reports came back null (it does not hold `bug-files`). That is the gate,
- * per user, with no group mapping to maintain.
- *
- * `has_children` is the other half. Container categories — Updates, Help and
- * Feedback, Bug Reports itself — are also non-postable, because nobody posts in
- * a container. Warning on those would put a gate notice on 9 categories that
- * are not gated at all, so only leaves are considered: 27 real gates rather
- * than 36 mixed ones.
- *
- * The banner does not invent an enrolment path. Where access comes from is
- * documented in each category's own "About" topic, which Discourse hands us as
- * `topic_url`, so it links there rather than guessing at a process that may
- * have changed.
- */
+// Warns on group-gated categories before you write: `/site.json` gives each category's
+// `permission` for the signed-in user, and 1 means you can start topics.
 
 const MARK = "data-dfp-gate";
-
-/* The `/site.json` loader used to live here, module-private. It moved to
- * site-data.ts when the topic hover card needed the same table for a name and
- * a colour — one request per visit, shared, rather than a second copy of the
- * same fetch. `permission` is still per-user, and the shared loader still sends
- * the session for it. */
 
 /** `/c/updates/announcements/36` → 36. The id is always the last segment. */
 export function categoryIdFromPath(pathname: string): number | null {
@@ -48,6 +13,7 @@ export function categoryIdFromPath(pathname: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** Can't create topics and isn't a container, which nobody can post in anyway. */
 export function isGated(category: SiteCategory): boolean {
   return category.permission !== 1 && !category.has_children;
 }
@@ -59,18 +25,13 @@ function build(category: SiteCategory): HTMLElement {
 
   const text = document.createElement("p");
   text.className = "dfp-gate__text";
-  /* Deliberately says "start a topic" rather than "post here". Verified on
-   * Engine Bugs: Discourse's own `#create-topic` is disabled, but Roblox adds
-   * its own enabled "Report Bug" button beside it, which is a different route
-   * into the same category. Claiming a dead end next to a working button would
-   * be worse than saying nothing. */
+  // "Start a topic", not "post": some gated categories have Roblox's own report button.
   text.textContent =
     `You can read ${category.name ?? "this category"} but cannot start a topic here — ` +
     `it is restricted by group membership.`;
   box.appendChild(text);
 
-  // Discourse gives every category an "About" topic; that is where this forum
-  // documents how to get in. Linking it beats hardcoding a process.
+  // Each category's About topic documents how to get access.
   if (category.topic_url) {
     const link = document.createElement("a");
     link.className = "dfp-gate__link";
@@ -84,8 +45,7 @@ function build(category: SiteCategory): HTMLElement {
 
 function apply(): void {
   const id = categoryIdFromPath(location.pathname);
-  /* Cleanup first. Leaving a gated category for a topic or the homepage used to
-   * return early here, stranding the banner on a page it says nothing about. */
+  // Off a category page, remove any banner left from the last one.
   if (id === null) {
     document.querySelector(`[${MARK}]`)?.remove();
     return;
@@ -103,8 +63,7 @@ function apply(): void {
     }
     if (existing) return;
 
-    // Above the list, below the category navigation — the last thing read
-    // before deciding to write.
+    // Below the category navigation, above the list.
     const anchor =
       document.querySelector(".navigation-container") ??
       document.querySelector(".topic-list")?.closest(".contents") ??

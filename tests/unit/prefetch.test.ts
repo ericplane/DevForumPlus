@@ -12,6 +12,9 @@ import {
   MAX_ENTRIES,
   TTL_MS,
   isFresh,
+  readTopic,
+  warmCache,
+  writeTopic,
   type CachedTopic,
 } from "../../src/discourse/modules/warm-cache";
 import {
@@ -22,45 +25,7 @@ import {
   type TopicPayload,
 } from "../../src/discourse/topic-data";
 
-/**
- * The prefetch transport's memory, the two rules that decide whether a click
- * is served from it, and the hand-off of what it sees to topic-data.
- *
- * The first bug this holds the line on was invisible from any single file: the
- * disk layer served entries up to 90s old, the transport refused anything over
- * 30s, and a promoted entry carried its original timestamp across that gap. So
- * a topic re-opened 30–90s after its first hover was promoted on the hover and
- * discarded at the click, and the request went to the server anyway — the
- * cache suppressing the prefetch that would have worked. Both rules are now
- * one `isFresh`, and this checks they agree at 10s, 45s and 100s.
- *
- * The second was an ordering claim that did not hold: the transport primed
- * topic-data from a `load` listener added in `send()`, which is after jQuery
- * assigns `onload`, so jQuery's deferred and everything downstream could run —
- * and fetch the topic again — before the prime landed. It primes from the
- * done-state `readystatechange` now, which the spec finishes firing before
- * `load` starts. The stand-in XMLHttpRequest below fires the two in the spec's
- * order, and a `load` listener added BEFORE `send()`, where jQuery's sits, has
- * to find the topic already there.
- *
- * The third is the pointer story. Hover intent waited 120ms of dwell and
- * aborted on `pointerout`, and a touch pointer fires over → down → up → out
- * inside one tap — so on a phone the timer never fired, the abort cancelled
- * whatever had started, and the disk was never consulted for a tap at all.
- * The last block drives `installHoverIntent` against a stand-in document and
- * a stand-in disk, with a fetch that stays pending until told — which is what
- * makes an abort observable on its signal: a touch-down must promote what
- * disk holds and ask the network for nothing (a fetch started at the down
- * cannot beat the click, so it was only ever a doubled request), a pen must
- * be a mouse in the air and a finger at the down, `pointercancel` must abort
- * what a hover started, and the mouse path must be exactly what it was.
- *
- * No DOM, no network: `promote` is the disk→memory step with the disk read
- * taken out, `takeFresh` is exactly what `send` calls, and `fetch` is a
- * counter that answers every topic with its own id. The one IndexedDB is the
- * Map-backed stand-in below. The clock is `Date.now`, replaced for the
- * duration of the TTL checks.
- */
+/** The prefetch transport: memory, freshness, the topic-data hand-off and pointer intent. */
 
 let pass = 0;
 let fail = 0;
@@ -85,7 +50,6 @@ const entry = (path: string, at: number) => ({
 });
 
 try {
-  // ── promote → takeFresh across the old 30s/90s gap ──────────────────────
   console.log("── promoted entries are served for as long as disk would serve them ──");
 
   for (const [age, want] of [
@@ -130,11 +94,8 @@ try {
   check(takeFresh(`/t/${100 + MAX_ENTRIES + 4}.json`) !== null, "the newest is kept");
   for (let i = 0; i < MAX_ENTRIES + 5; i++) takeFresh(`/t/${100 + i}.json`);
 
-  // ── which JSON a link's click will ask for ──────────────────────────────
   console.log("\n── prefetchPathFor ────────────────────────────────────────────────");
   eq(prefetchPathFor("/t/some-slug/4301387"), "/t/4301387.json", "slug + topic");
-  // The deep-link half: this used to answer `/t/4301387.json`, warming a URL
-  // the click never asked for.
   eq(prefetchPathFor("/t/some-slug/4301387/3191"), "/t/4301387/3191.json", "slug + topic + post");
   eq(prefetchPathFor("/t/4301387/12"), "/t/4301387/12.json", "slug-less form keeps the topic id");
   eq(prefetchPathFor("/t/4301387"), "/t/4301387.json", "slug-less topic");
@@ -153,24 +114,24 @@ try {
 }
 
 // ── A disk ──────────────────────────────────────────────────────────────────
-// Only what warm-cache.ts calls of IndexedDB, over a Map, each request firing
-// its `onsuccess` on a microtask the way a real one fires after the caller has
-// assigned it. Installed here, before anything below writes, because
-// warm-cache memoises its first `open`: a stand-in arriving after the
-// transport block's first `keep()` would never be consulted. It is what makes
-// the touch path at the end of the file observable — a touch-down promotes
-// what is on disk and asks the network for nothing, and "nothing" is only a
-// result when the disk had something to give.
+// Installed before anything writes, because warm-cache memoises its first open().
 type Req<T> = { result: T; onsuccess: (() => void) | null; onerror: (() => void) | null };
 const disk = new Map<string, CachedTopic>();
+let diskOpens = 0;
+let diskReads = 0;
+let diskWrites = 0;
 const request = <T,>(result: T): Req<T> => {
   const req: Req<T> = { result, onsuccess: null, onerror: null };
   queueMicrotask(() => req.onsuccess?.());
   return req;
 };
 const store = {
-  get: (path: string) => request(disk.get(path)),
+  get: (path: string) => {
+    diskReads++;
+    return request(disk.get(path));
+  },
   put: (row: CachedTopic) => {
+    diskWrites++;
     disk.set(row.path, row);
     return request(undefined);
   },
@@ -186,17 +147,29 @@ const db = {
   createObjectStore: () => ({ createIndex: () => {} }),
   transaction: () => ({ objectStore: () => store }),
 };
-(globalThis as { indexedDB?: unknown }).indexedDB = { open: () => request(db) };
+(globalThis as { indexedDB?: unknown }).indexedDB = {
+  open: () => {
+    diskOpens++;
+    return request(db);
+  },
+};
+
+console.log("\n── skipped warm-cache install leaves storage off ─────────────────");
+disk.set("/t/650.json", entry("/t/650.json", Date.now()));
+eq(await readTopic("/t/650.json"), null, "disabled storage does not expose an existing entry");
+await writeTopic(entry("/t/651.json", Date.now()));
+eq(disk.has("/t/651.json"), false, "disabled storage does not write a new entry");
+eq(diskOpens, 0, "disabled reads and writes do not even open IndexedDB");
 
 // ── The hand-off to topic-data ──────────────────────────────────────────────
-// A server that answers every topic — and every post — with its own number,
-// and counts the asks. `status` is what the next answer carries.
 let fetchCalls = 0;
+const fetchUrls: string[] = [];
 let status = 200;
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL) => {
   fetchCalls++;
   const url = String(input);
+  fetchUrls.push(url);
   const n = Number(/\/t\/(\d+)(?:\/\d+)?\.json/.exec(url)?.[1] ?? /\/(\d+)\.json/.exec(url)?.[1]);
   const body = JSON.stringify({ id: n, post_number: n, post_stream: { posts: [] } });
   return new Response(body, { status, headers: { "content-type": "application/json" } });
@@ -252,20 +225,16 @@ try {
 
   console.log("\n── the transport primes before anything downstream of `load` ──────");
   {
-    /**
-     * Only what keep() and the patched open/send read, firing the done state
-     * the way the spec does: readystatechange, then load, then loadend. Node
-     * has no XMLHttpRequest and no `location`; both are installed for the
-     * block and removed after.
-     */
+    /** Fires the done state in spec order: readystatechange, load, then loadend. */
     class StandInXhr extends EventTarget {
       readyState = 0;
       status = 0;
       responseText = "";
+      sent = false;
       open(_method: string, _url: string): void {
         this.readyState = 1;
       }
-      send(_body?: unknown): void {}
+      send(_body?: unknown): void { this.sent = true; }
       getResponseHeader(name: string): string | null {
         return name.toLowerCase() === "content-type" ? "application/json; charset=utf-8" : null;
       }
@@ -285,12 +254,21 @@ try {
     g.location = { origin: "https://devforum.roblox.com" };
     const restore = installTransport();
     try {
+      const storageOff = new StandInXhr();
+      storageOff.open("GET", "/t/652.json?track_visit=true");
+      storageOff.send();
+      storageOff.finish(200, topicJson(652));
+      await Promise.resolve();
+      eq(diskWrites, 0, "prefetch still running cannot write when Warm cache did not install");
+      eq(diskOpens, 0, "…and its real topic load does not open the database either");
+      eq((await getTopic(652))?.id, 652, "sharing a real response still works without disk storage");
+
+      warmCache().install();
       clearTopicCache();
       fetchCalls = 0;
       const xhr = new StandInXhr();
       xhr.open("GET", "/t/77.json?track_visit=true");
-      // jQuery assigns onload before it calls send(), so this listener is
-      // where its deferred — and every handler downstream of it — would ask.
+      // jQuery sets onload before send(), so its deferred would ask from here.
       let atLoad: Promise<TopicPayload | null> | null = null;
       xhr.addEventListener("load", () => {
         atLoad = getTopic(77);
@@ -301,6 +279,7 @@ try {
       const topic = await atLoad!;
       eq(topic?.id, 77, "an ask made at load time gets the body the XHR carried");
       eq(fetchCalls, 0, "…and no second request was made for it");
+      check(disk.has("/t/77.json"), "installing Warm cache allows real topic loads to persist");
 
       const deepLink = new StandInXhr();
       deepLink.open("GET", "/t/77/85.json");
@@ -317,8 +296,7 @@ try {
       await getTopic(78);
       eq(fetchCalls, 1, "a 403 primes nothing, so the ask goes to the server");
 
-      // The served path: share() runs inside send() itself, and the request
-      // Discourse asked for is replayed so the server still marks the topic read.
+      // A served request is still replayed so the server marks the topic read.
       fetchCalls = 0;
       promote(entry("/t/79.json", Date.now()));
       const served = new StandInXhr();
@@ -327,6 +305,51 @@ try {
       const fromCache = await getTopic(79);
       eq(fromCache?.id, 1, "a served body is primed before send() returns");
       eq(fetchCalls, 1, "…and the one request made is the replay");
+
+      console.log("\n── response-changing queries bypass serving, recording and sharing ──");
+      for (const [i, query] of [
+        "username_filters=builderman",
+        "filter=summary",
+        "page=2",
+        "show_deleted=true",
+        "print=true",
+        "include_raw=true",
+        "replies_to_post_number=2",
+        "filter_upwards_post_id=123",
+        "filter_top_level_replies=true",
+        "plugin_view=special",
+      ].entries()) {
+        const id = 700 + i;
+        const path = `/t/${id}.json`;
+        clearTopicCache();
+        promote(entry(path, Date.now()));
+        const variant = new StandInXhr();
+        variant.open("GET", `${path}?track_visit=true&${query}`);
+        variant.send();
+        eq(variant.sent, true, `${query}: the filtered request reaches the network`);
+        check(takeFresh(path) !== null, "…and leaves the ordinary cached body untouched");
+        variant.finish(200, JSON.stringify({ id, post_stream: { posts: [] }, filtered: true }));
+        await Promise.resolve();
+        eq(disk.has(path), false, "…and cannot overwrite the ordinary disk entry");
+        fetchCalls = 0;
+        await getTopic(id);
+        eq(fetchCalls, 1, "…and cannot prime shared topic data with a filtered subset");
+      }
+
+      const draftBody = JSON.stringify({
+        id: 730,
+        draft: '{"reply":"My unfinished reply"}',
+        draft_sequence: 4,
+        post_stream: { posts: [] },
+      });
+      promote({ ...entry("/t/730.json", Date.now()), body: draftBody });
+      const navigation = new StandInXhr();
+      navigation.open("GET", "/t/730.json?track_visit=true&forceLoad=true");
+      navigation.send();
+      eq(navigation.sent, false, "normal navigation flags still allow the cached response");
+      eq(navigation.responseText, draftBody, "…including the draft and its sequence, unmodified");
+      eq(fetchUrls.at(-1), "/t/730.json?track_visit=true&forceLoad=true",
+        "…and the replay keeps the exact navigation URL and tracking flags");
     } finally {
       restore();
       delete g.XMLHttpRequest;
@@ -361,18 +384,11 @@ try {
   clearTopicCache();
 }
 
-// ── Pointer intent: touch, pen, pointercancel, and the unchanged mouse path ─
+// ── Pointer intent: touch, pen, pointercancel and mouse ─────────────────────
 {
   console.log("\n── a touch-down promotes the disk entry and asks the network for nothing ──");
 
-  /**
-   * A document that only records listeners, an `Element` the handlers can
-   * `instanceof`, and a fetch that stays pending until told — so an abort is
-   * observable on the signal it was given rather than inferred from a count.
-   * The disk is the stand-in from the top of the file. Node has neither
-   * `document` nor `Element`; both are installed for the block and removed
-   * after.
-   */
+  /** Fetches stay pending until landed, so an abort shows on its signal. */
   type PointerHandler = (e: { target: unknown; pointerType: string }) => void;
   const handlers = new Map<string, PointerHandler>();
   class StandInElement {
@@ -406,8 +422,7 @@ try {
   }) as typeof fetch;
 
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  // The disk step is an await on the stand-in disk, whose requests answer on
-  // a microtask; a short macrotask wait is enough for that chain to run.
+  // The stand-in disk answers on microtasks, so a short timer lets the chain run.
   const tick = () => sleep(15);
   const fire = (type: string, pointerType: string, href: string | null) =>
     handlers.get(type)?.({ target: new StandInElement(href), pointerType });
@@ -425,6 +440,16 @@ try {
       ["pointerover", "pointerdown", "pointercancel", "pointerout"].every((t) => handlers.has(t)),
       "listens for over, down, cancel and out",
     );
+
+    const readsBeforeFilter = diskReads;
+    onDisk(511);
+    fetchCalls = 0;
+    fire("pointerover", "mouse", `${topic(511)}?username_filters=builderman`);
+    await sleep(HOVER_DWELL_MS + 40);
+    fire("pointerdown", "touch", `${topic(511)}?plugin_view=special`);
+    await tick();
+    eq(fetchCalls, 0, "filtered and unknown topic links do not start speculative network requests");
+    eq(diskReads, readsBeforeFilter, "…or promote an ordinary disk entry for a different view");
 
     // A tap on a cold cache: over → down → out, inside the dwell.
     fetchCalls = 0;
@@ -481,7 +506,7 @@ try {
     await tick();
     eq(prefetchStats().inFlight, 0, "…leaving nothing in flight");
 
-    // The mouse path, unchanged: dwell arms, leaving aborts, staying lands.
+    // The mouse path: dwell arms, leaving aborts, staying lands.
     fetchCalls = 0;
     fire("pointerover", "mouse", topic(508));
     fire("pointerdown", "mouse", topic(508));

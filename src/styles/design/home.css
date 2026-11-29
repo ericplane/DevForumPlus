@@ -1,0 +1,1769 @@
+/* Design language: the homepage layouts (Compact, Feed, Hub) and the Customize panel.
+ * Feed and Hub use only DFP classes: the harness lacks Discourse's sheet. */
+
+/* ── Shared ──────────────────────────────────────────────────────────────
+ * Resets for Discourse's element styles; :where() lets any class rule beat them. */
+html[data-dfp][data-dfp-theme] :where(.dfp-home, .dfp-home-panel) :where(*, *::before, *::after) {
+  box-sizing: border-box;
+}
+
+html[data-dfp][data-dfp-theme] :where(.dfp-home, .dfp-home-panel) :where(ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+html[data-dfp][data-dfp-theme] :where(.dfp-home, .dfp-home-panel) :where(h1, h2, h3, p, fieldset, legend) {
+  margin: 0;
+  padding: 0;
+}
+
+html[data-dfp][data-dfp-theme] :where(.dfp-home, .dfp-home-panel) :where(a) {
+  color: inherit;
+  text-decoration: none;
+}
+
+html[data-dfp][data-dfp-theme] :where(.dfp-home, .dfp-home-panel, .dfp-home-customize) :where(button),
+html[data-dfp][data-dfp-theme] :where(button.dfp-home-customize) {
+  margin: 0;
+  font-family: inherit;
+  text-transform: none;
+}
+
+/* Class rules that set display would otherwise beat the browser's [hidden]. */
+html[data-dfp][data-dfp-theme] :is(.dfp-home, .dfp-home-panel) [hidden] {
+  display: none;
+}
+
+/* Hides the stock list while a DFP layout is shown. Keyed on the sibling so an
+ * Ember re-render can't leave it stuck hidden. */
+html[data-dfp][data-dfp-theme] .dfp-home ~ .list-container {
+  display: none;
+}
+
+/* Space under the controls so the layout doesn't read as part of the toolbar. */
+html[data-dfp][data-dfp-theme] .dfp-home {
+  margin-block-start: var(--dfp-s-4);
+}
+
+/* Screen-reader-only text. */
+html[data-dfp][data-dfp-theme] .dfp-home-sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-icon {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-icon--solid {
+  fill: currentColor;
+  stroke: none;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-lock {
+  inline-size: 10px;
+  block-size: 10px;
+  color: var(--dfp-text-3);
+}
+
+/* The category: a dot in its colour, ringed so near-black and near-white still show. */
+html[data-dfp][data-dfp-theme] .dfp-home-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  line-height: calc(4 / 3);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-cat::before {
+  content: "";
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--category-badge-color, var(--dfp-text-3));
+  box-shadow: inset 0 0 0 1px var(--dfp-swatch-ring);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-cat__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-dfp][data-dfp-theme] a.dfp-home-cat:hover {
+  color: var(--dfp-text);
+}
+
+/* Facts in a row, spaced by a gap, not dots: nothing is stranded when one is missing. */
+html[data-dfp][data-dfp-theme] .dfp-home-stats,
+html[data-dfp][data-dfp-theme] .dfp-home-card__source,
+html[data-dfp][data-dfp-theme] .dfp-home-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dfp-s-1) var(--dfp-s-3);
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  line-height: calc(4 / 3);
+}
+
+/* "Solved", 20px tall so it fits the meta line. */
+html[data-dfp][data-dfp-theme] .dfp-home-solved {
+  padding: 2px var(--dfp-s-2);
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-solved-tint);
+  color: var(--dfp-solved-on-tint);
+  font-weight: var(--dfp-fw-medium);
+}
+
+/* The new-topic dot. */
+html[data-dfp][data-dfp-theme] .dfp-home-new {
+  display: inline-block;
+  inline-size: 8px;
+  block-size: 8px;
+  margin-inline-start: var(--dfp-s-2);
+  border-radius: 50%;
+  background: var(--dfp-accent);
+  vertical-align: middle;
+}
+
+/* Unread replies count. */
+html[data-dfp][data-dfp-theme] .dfp-home-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-inline-size: 20px;
+  block-size: 20px;
+  margin-inline-start: var(--dfp-s-2);
+  padding: 0 6px;
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-accent-strong);
+  color: var(--dfp-on-accent);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  line-height: 1;
+  vertical-align: middle;
+}
+
+/* Standard button, for Retry and Show more. */
+html[data-dfp][data-dfp-theme] .dfp-home-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--dfp-s-2);
+  min-block-size: 36px;
+  padding: 0 var(--dfp-s-4);
+  border: 0;
+  border-radius: var(--dfp-r-sm);
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-btn:hover {
+  background: var(--dfp-shift-400);
+}
+
+/* aria-disabled, not disabled, so the button keeps focus while a page loads. */
+html[data-dfp][data-dfp-theme] .dfp-home-btn[aria-disabled="true"] {
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text-2);
+  cursor: default;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dfp-s-3) var(--dfp-s-4);
+  padding: var(--dfp-s-3) var(--dfp-s-4);
+  border-radius: var(--dfp-r-sm);
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-error__text {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  line-height: var(--dfp-lh-snug);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-empty {
+  padding-block: var(--dfp-s-6);
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+  line-height: var(--dfp-lh-snug);
+  text-align: center;
+}
+
+/* ── Loading ─────────────────────────────────────────────────────────────
+ * base.css's .dfp-skel draws the shimmer; these only size the shapes. */
+html[data-dfp][data-dfp-theme] .dfp-home-skeleton {
+  display: grid;
+  gap: var(--dfp-s-5);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-skel {
+  display: block;
+  inline-size: 100%;
+  block-size: 14px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-skel--heading {
+  inline-size: 160px;
+  block-size: 24px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-skel--chip {
+  inline-size: 88px;
+  block-size: 32px;
+  border-radius: var(--dfp-r-full);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-skel--meta {
+  inline-size: 140px;
+  block-size: 12px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-skel--title {
+  inline-size: 70%;
+  block-size: 18px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-skel--short {
+  inline-size: 60%;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-skel--thumb {
+  block-size: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--dfp-r-md);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-skel--row {
+  block-size: 64px;
+  border-radius: var(--dfp-r-md);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-skel-item {
+  display: grid;
+  gap: var(--dfp-s-2);
+  align-content: start;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-skel-cards {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - (var(--dfp-home-card-n, 4) - 1) * var(--dfp-s-4)) / var(--dfp-home-card-n, 4));
+  gap: var(--dfp-s-4);
+  overflow: hidden;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-skel-cards .dfp-home-skel--title {
+  margin-block-start: var(--dfp-s-1);
+}
+
+/* ── Feed ────────────────────────────────────────────────────────────────
+ * --dfp-home-bleed pads the column so each item's hover fill can reach past its text. */
+html[data-dfp][data-dfp-theme] .dfp-home--feed {
+  --dfp-home-bleed: var(--dfp-s-3);
+  display: grid;
+  gap: var(--dfp-s-5);
+  max-inline-size: calc(760px + 2 * var(--dfp-home-bleed));
+  margin-inline: auto;
+  padding-inline: var(--dfp-home-bleed);
+  padding-block-end: var(--dfp-s-7);
+}
+
+/* Category chips, text-2 at rest so thirteen of them don't outshine the topics. */
+html[data-dfp][data-dfp-theme] .dfp-home-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dfp-s-2);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-chip {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 32px;
+  padding: 0 var(--dfp-s-3);
+  border: 0;
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dfp-dur-1) var(--dfp-ease),
+    color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-chip:hover {
+  background: var(--dfp-shift-400);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-chip[aria-pressed="true"] {
+  background: var(--dfp-sub-emphasis-bg);
+  color: var(--dfp-sub-emphasis-fg);
+}
+
+/* A pressed chip can't get lighter, so its hover moves toward the label colour. */
+html[data-dfp][data-dfp-theme] .dfp-home-chip[aria-pressed="true"]:hover {
+  background: color-mix(in srgb, var(--dfp-sub-emphasis-bg) 88%, var(--dfp-sub-emphasis-fg));
+}
+
+/* Pinned topics fold into one drawer line. */
+html[data-dfp][data-dfp-theme] .dfp-home-pinned {
+  border-radius: var(--dfp-r-md);
+  background: var(--dfp-shift-100);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-pinned__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--dfp-s-2);
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0 var(--dfp-s-3);
+  border: 0;
+  border-radius: var(--dfp-r-md);
+  background: transparent;
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+  line-height: var(--dfp-lh-snug);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-pinned__toggle:hover {
+  background: var(--dfp-shift-100);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-pinned__label {
+  color: var(--dfp-text);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-pinned__chevron {
+  margin-inline-start: auto;
+  transition: transform var(--dfp-dur-2) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-pinned__toggle[aria-expanded="true"] .dfp-home-pinned__chevron {
+  transform: rotate(180deg);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-pinned__list {
+  display: grid;
+  padding-block: var(--dfp-s-1) var(--dfp-s-2);
+  border-block-start: 1px solid var(--dfp-stroke-default);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-pinned__item {
+  display: flex;
+  align-items: center;
+  gap: var(--dfp-s-3);
+  min-inline-size: 0;
+  padding: 6px var(--dfp-s-3);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-pinned__link {
+  overflow: hidden;
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  line-height: var(--dfp-lh-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-underline-offset: 4px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-pinned__link:hover {
+  text-decoration: underline;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-pinned__item .dfp-home-cat {
+  flex: none;
+  max-inline-size: 40%;
+}
+
+/* Date headings ("Today"); the first item's top padding is the gap under them. */
+html[data-dfp][data-dfp-theme] .dfp-home-group__title {
+  color: var(--dfp-text);
+  font-size: calc(1.5rem * var(--dfp-font-scale));
+  font-weight: var(--dfp-fw-bold);
+  line-height: calc(4 / 3);
+  letter-spacing: -0.01em;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-topics {
+  display: grid;
+  margin-block-start: var(--dfp-s-1);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-topic {
+  position: relative;
+  margin-inline: calc(-1 * var(--dfp-home-bleed, 0px));
+  padding: var(--dfp-s-4) var(--dfp-home-bleed, 0px);
+  border-radius: var(--dfp-r-md);
+  transition: background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-topic:hover {
+  background: var(--dfp-shift-200);
+}
+
+/* Focus rings the whole item, which the stretched title link makes clickable. */
+html[data-dfp][data-dfp-theme] .dfp-home-topic:has(.dfp-home-topic__link:focus-visible) {
+  outline: var(--dfp-focus-ring) solid var(--dfp-accent);
+  outline-offset: 0;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-topic__link:focus-visible {
+  outline: none;
+}
+
+/* The title link covers the item; category and tag links sit above it. */
+html[data-dfp][data-dfp-theme] .dfp-home-topic__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* A tag's 20px height even without tags, so every title sits at the same distance. */
+html[data-dfp][data-dfp-theme] .dfp-home-topic__context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--dfp-s-3);
+  min-block-size: 20px;
+  margin-block-end: 6px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-topic__context a {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dfp-s-1);
+}
+
+/* Flex, so the <li> drops the line strut and is exactly its tag's height. */
+html[data-dfp][data-dfp-theme] .dfp-home-tags > li {
+  display: flex;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--dfp-s-2);
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  line-height: calc(4 / 3);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-tag:hover {
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text);
+}
+
+/* letter-spacing resets the -0.01em the base h3 rule adds. */
+html[data-dfp][data-dfp-theme] .dfp-home-topic__title {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-bold);
+  line-height: var(--dfp-lh-snug);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A topic read to the end. */
+html[data-dfp][data-dfp-theme] .dfp-home-topic--read .dfp-home-topic__title {
+  color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-topic__excerpt {
+  display: -webkit-box;
+  margin-block-start: var(--dfp-s-1);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+  line-height: var(--dfp-lh-snug);
+  overflow-wrap: anywhere;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-topic .dfp-home-stats {
+  margin-block-start: var(--dfp-s-2);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home--feed .dfp-home-skel-item {
+  padding-block: var(--dfp-s-4);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-more {
+  display: flex;
+  justify-content: center;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-more__btn {
+  min-inline-size: 160px;
+}
+
+/* ── Hub ───────────────────────────────────────────────────────────────── */
+html[data-dfp][data-dfp-theme] .dfp-home--hub {
+  display: grid;
+  gap: var(--dfp-s-8);
+  padding-block-end: var(--dfp-s-7);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-section {
+  min-inline-size: 0;
+}
+
+/* Carousel buttons overhang via the tools' -2px margins, so every head is one height. */
+html[data-dfp][data-dfp-theme] .dfp-home-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dfp-s-4);
+  margin-block-end: var(--dfp-s-4);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-section__title {
+  min-inline-size: 0;
+  color: var(--dfp-text);
+  font-size: calc(1.5rem * var(--dfp-font-scale));
+  font-weight: var(--dfp-fw-bold);
+  line-height: calc(4 / 3);
+  letter-spacing: -0.01em;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-section__tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--dfp-s-2);
+  margin-block: -2px;
+}
+
+/* "View all" links; the weight tokens have no 500. */
+html[data-dfp][data-dfp-theme] .dfp-home-section__more,
+html[data-dfp][data-dfp-theme] .dfp-home-all {
+  color: var(--dfp-accent);
+  font-size: var(--dfp-fs-sm);
+  font-weight: 500;
+  line-height: var(--dfp-lh-snug);
+  text-underline-offset: 4px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-section__more {
+  margin-inline-end: var(--dfp-s-2);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-section__more:hover,
+html[data-dfp][data-dfp-theme] .dfp-home-all:hover {
+  color: var(--dfp-accent);
+  text-decoration: underline;
+}
+
+/* Carousel arrows; at an end they stay focusable (aria-disabled) but go quiet. */
+html[data-dfp][data-dfp-theme] .dfp-home-nav-btn {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text);
+  cursor: pointer;
+  transition:
+    background-color var(--dfp-dur-1) var(--dfp-ease),
+    color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-nav-btn .dfp-home-icon {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-nav-btn:hover {
+  background: var(--dfp-shift-400);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-nav-btn[aria-disabled="true"],
+html[data-dfp][data-dfp-theme] .dfp-home-nav-btn[aria-disabled="true"]:hover {
+  background: var(--dfp-shift-100);
+  color: var(--dfp-text-3);
+  cursor: default;
+}
+
+/* Announcements: whole cards per row, counted from the Hub's width; a phone shows a
+ * sliver of the next card. The root is the container so the skeleton follows too. */
+html[data-dfp][data-dfp-theme] .dfp-home--hub {
+  container-type: inline-size;
+}
+
+html[data-dfp][data-dfp-theme] :is(.dfp-home-cards, .dfp-home-skel-cards) {
+  --dfp-home-card-n: 4;
+}
+
+@container (max-width: 879px) {
+  html[data-dfp][data-dfp-theme] :is(.dfp-home-cards, .dfp-home-skel-cards) {
+    --dfp-home-card-n: 3;
+  }
+}
+
+@container (max-width: 599px) {
+  html[data-dfp][data-dfp-theme] :is(.dfp-home-cards, .dfp-home-skel-cards) {
+    --dfp-home-card-n: 2;
+  }
+}
+
+@container (max-width: 419px) {
+  html[data-dfp][data-dfp-theme] :is(.dfp-home-cards, .dfp-home-skel-cards) {
+    --dfp-home-card-n: 1.15;
+  }
+}
+
+/* The 4px padding gives the focus ring room; the -4px margin keeps the cards in line. */
+html[data-dfp][data-dfp-theme] .dfp-home-cards {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - (var(--dfp-home-card-n) - 1) * var(--dfp-s-4)) / var(--dfp-home-card-n));
+  gap: var(--dfp-s-4);
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 4px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  scroll-snap-align: start;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-card__thumb {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--dfp-stroke-emphasis);
+  border-radius: var(--dfp-r-md);
+  background: var(--dfp-surface-1);
+}
+
+/* Hover overlay on the thumbnail, picture or not. */
+html[data-dfp][data-dfp-theme] .dfp-home-card__thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  transition: background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-card:hover .dfp-home-card__thumb::after {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-card:has(.dfp-home-card__link:focus-visible) .dfp-home-card__thumb {
+  outline: var(--dfp-focus-ring) solid var(--dfp-accent);
+  outline-offset: 2px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-card__img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+/* No picture: the category's dot and name centred, like a cover. */
+html[data-dfp][data-dfp-theme] .dfp-home-card__thumb--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--dfp-s-4);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-card__mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dfp-s-2);
+  min-inline-size: 0;
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+  line-height: var(--dfp-lh-snug);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-card__mark::before {
+  content: "";
+  flex: none;
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 50%;
+  background: var(--category-badge-color, var(--dfp-text-3));
+  box-shadow: inset 0 0 0 1px var(--dfp-swatch-ring);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-card__title {
+  display: -webkit-box;
+  margin-block-start: var(--dfp-s-3);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-bold);
+  line-height: var(--dfp-lh-snug);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-card__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-card__link:focus-visible {
+  outline: none;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-card__desc {
+  display: -webkit-box;
+  margin-block-start: var(--dfp-s-1);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+  line-height: var(--dfp-lh-snug);
+  overflow-wrap: anywhere;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-card__source {
+  margin-block-start: var(--dfp-s-2);
+}
+
+/* Continue reading and Trending: one column below 320px each, never more than two. */
+html[data-dfp][data-dfp-theme] .dfp-home-rows,
+html[data-dfp][data-dfp-theme] .dfp-home-skel-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 20rem), calc((100% - var(--dfp-s-2)) / 2)), 1fr));
+  gap: var(--dfp-s-2);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-rows--ranked {
+  counter-reset: dfp-home-rank;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--dfp-s-3);
+  min-inline-size: 0;
+  padding: var(--dfp-s-3) var(--dfp-s-4);
+  border: 1px solid var(--dfp-stroke-emphasis);
+  border-radius: var(--dfp-r-md);
+  background: var(--dfp-surface-1);
+  transition: background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-row:hover {
+  background: var(--dfp-card-hover);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-row:has(.dfp-home-row__link:focus-visible) {
+  outline: var(--dfp-focus-ring) solid var(--dfp-accent);
+  outline-offset: 2px;
+}
+
+/* Trending's rank number. */
+html[data-dfp][data-dfp-theme] .dfp-home-rows--ranked > .dfp-home-row {
+  counter-increment: dfp-home-rank;
+  align-items: flex-start;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-rows--ranked > .dfp-home-row::before {
+  content: counter(dfp-home-rank);
+  flex: none;
+  min-inline-size: 1.25em;
+  color: var(--dfp-text-3);
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-bold);
+  line-height: var(--dfp-lh-snug);
+  text-align: center;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-row__body {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-row__link {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-bold);
+  line-height: var(--dfp-lh-snug);
+  overflow-wrap: anywhere;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-row__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-row__link:focus-visible {
+  outline: none;
+}
+
+/* One line: at 320px the category name truncates instead of the figures wrapping. */
+html[data-dfp][data-dfp-theme] .dfp-home-row__meta {
+  flex-wrap: nowrap;
+  margin-block-start: var(--dfp-s-1);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-row__meta .dfp-home-cat {
+  flex: 0 1 auto;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-stat {
+  flex: none;
+  white-space: nowrap;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-row .dfp-home-count {
+  margin-inline-start: 0;
+}
+
+/* Browse: multi-column, not a grid, so long and short lists don't leave holes. */
+html[data-dfp][data-dfp-theme] .dfp-home-browse {
+  columns: 15rem 4;
+  column-gap: var(--dfp-s-6);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-browse__group {
+  padding-block-end: var(--dfp-s-6);
+  break-inside: avoid;
+}
+
+/* The dot sits in the 18px indent (10px + 8px gap), by a wrapped name's first line. */
+html[data-dfp][data-dfp-theme] .dfp-home-browse__title {
+  position: relative;
+  padding-inline-start: 18px;
+  font-size: var(--dfp-fs-xl);
+  font-weight: var(--dfp-fw-bold);
+  line-height: var(--dfp-lh-tight);
+  letter-spacing: -0.01em;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-browse__link {
+  color: var(--dfp-text);
+  text-underline-offset: 4px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-browse__link::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc((1.2em - 10px) / 2);
+  inset-inline-start: 0;
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 50%;
+  background: var(--category-badge-color, var(--dfp-text-3));
+  box-shadow: inset 0 0 0 1px var(--dfp-swatch-ring);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-browse__link .dfp-home-lock {
+  margin-inline-start: 6px;
+  vertical-align: 0.1em;
+}
+
+/* Keeps a restricted name's last word with its lock when the name wraps. */
+html[data-dfp][data-dfp-theme] .dfp-home-nowrap {
+  white-space: nowrap;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-browse__link:hover {
+  color: var(--dfp-text);
+  text-decoration: underline;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-browse__list {
+  display: grid;
+  gap: var(--dfp-s-2);
+  margin-block-start: var(--dfp-s-3);
+  padding-inline-start: 18px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-browse__list a {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+  line-height: var(--dfp-lh-snug);
+  text-underline-offset: 4px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-browse__list a:hover {
+  color: var(--dfp-text);
+  text-decoration: underline;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-all {
+  display: inline-block;
+}
+
+/* ── Compact ─────────────────────────────────────────────────────────────
+ * Each rule has a twin under .dfp-home-compact-preview, the harness's stand-in for the
+ * html attribute. .with-topics limits it to the categories page's tables. */
+
+/* The table becomes a grid of row cards. :not(.hidden) keeps the closed muted table
+ * shut: this rule outweighs Discourse's .hidden. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics:not(.hidden),
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics:not(.hidden) {
+  display: block;
+  border-spacing: 0;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics > thead,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics > thead,
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics td.latest,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics td.latest {
+  display: none;
+}
+
+/* border: 0 drops the 3px tbody border-top that only shows once the table is a grid. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics > tbody,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics > tbody {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 24rem), calc((100% - var(--dfp-s-3)) / 2)), 1fr));
+  gap: var(--dfp-s-3);
+  margin-block-start: var(--dfp-s-4);
+  border: 0;
+}
+
+/* Each row is a card. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics > tbody > tr,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics > tbody > tr {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  padding: var(--dfp-s-4) 20px;
+  border: 1px solid var(--dfp-stroke-emphasis);
+  border-radius: var(--dfp-r-md);
+  background: var(--dfp-surface-1);
+  transition: background-color var(--dfp-dur-2) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics > tbody > tr:hover,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics > tbody > tr:hover {
+  background: var(--dfp-card-hover);
+}
+
+/* Cells lose chrome.css and lists.css's card look. The hover reset sets only fill and
+ * edge so it can't outweigh the rule hiding the featured column. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics > tbody > tr > td,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics > tbody > tr > td {
+  display: block;
+  inline-size: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: start;
+  white-space: normal;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics > tbody > tr:hover > td,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics > tbody > tr:hover > td {
+  border-color: transparent;
+  background: transparent;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics td.category,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics td.category {
+  flex: 1 1 auto;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics td.category > h3,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics td.category > h3 {
+  margin: 0;
+  font-size: inherit;
+  line-height: var(--dfp-lh-snug);
+}
+
+/* The name's link covers the card; subcategory and count links sit above it. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .category-title-link::after,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .category-title-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .category-title-link,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .category-title-link {
+  color: var(--dfp-text);
+  text-decoration: none;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .category-title-link:focus-visible,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .category-title-link:focus-visible {
+  outline: none;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics > tbody > tr:has(.category-title-link:focus-visible),
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics > tbody > tr:has(.category-title-link:focus-visible) {
+  outline: var(--dfp-focus-ring) solid var(--dfp-accent);
+  outline-offset: 2px;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics :is(.subcategories a, .category__badges a),
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics :is(.subcategories a, .category__badges a) {
+  position: relative;
+  z-index: 1;
+}
+
+/* The description; chrome.css already clamps it to two lines. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .category-description,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .category-description {
+  margin-block-start: 6px;
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-sm);
+  line-height: var(--dfp-lh-snug);
+}
+
+/* Subcategories as quiet outlined chips, without counts, dots or locks. A flex row
+ * drops the template's whitespace; every chip shows, unclamped. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .subcategories,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .subcategories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: var(--dfp-s-3);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-normal);
+  line-height: calc(4 / 3);
+}
+
+/* Undo lists.css's pill on the subcategory; the link inside is the chip here. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .subcategories .subcategory,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .subcategories .subcategory,
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .subcategories .subcategory:hover,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .subcategories .subcategory:hover {
+  display: flex;
+  gap: 0;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* An inset shadow, not a border, so the chip is 22px whatever the box-sizing. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .subcategories .badge-category__wrapper,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .subcategories .badge-category__wrapper {
+  display: block;
+  min-inline-size: 0;
+  padding: 3px var(--dfp-s-2);
+  border-radius: var(--dfp-r-xs);
+  box-shadow: inset 0 0 0 1px var(--dfp-stroke-emphasis);
+  color: var(--dfp-text-2);
+  font-size: inherit;
+  font-weight: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  transition:
+    background-color var(--dfp-dur-1) var(--dfp-ease),
+    color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .subcategories .badge-category,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .subcategories .badge-category,
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .subcategories .badge-category__wrapper:hover .badge-category,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .subcategories .badge-category__wrapper:hover .badge-category {
+  display: inline;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .subcategories .badge-category__name,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .subcategories .badge-category__name {
+  color: inherit;
+  white-space: inherit;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .subcategories .badge-category__wrapper:hover,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .subcategories .badge-category__wrapper:hover {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+  text-decoration: none;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .subcategories .badge-category::before,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .subcategories .badge-category::before {
+  content: none;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics .subcategories :is(.d-icon-lock, .category__badges),
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics .subcategories :is(.d-icon-lock, .category__badges) {
+  display: none;
+}
+
+/* The Customize panel's "Show subcategories" switch, off. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"][data-dfp-home-subcats="off"] table.category-list.with-topics .subcategories,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview[data-dfp-home-subcats="off"] table.category-list.with-topics .subcategories {
+  display: none;
+}
+
+/* The card's foot line: activity at the start, unread counts at the end. The auto
+ * margin pins it to the bottom so neighbouring cards line up. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics > tbody > tr > td.topics,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics > tbody > tr > td.topics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px var(--dfp-s-4);
+  margin-block-start: auto;
+  padding-block-start: var(--dfp-s-3);
+  color: var(--dfp-text-3);
+  font-size: var(--dfp-fs-xs);
+  line-height: calc(4 / 3);
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics td.topics > div,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics td.topics > div {
+  display: block;
+  margin: 0;
+  line-height: inherit;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics td.topics :is(.value, .unit),
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics td.topics :is(.value, .unit) {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+}
+
+/* "7 / week" becomes "7 topics this week": font-size 0 hides the bare " / " text
+ * node, and the spans add the words with no-break spaces, which can't collapse.
+ * "1 topic" is read off the title. English only, since these words are English. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"][lang|="en"] table.category-list.with-topics td.topics > div:not(.unread-new),
+html[data-dfp][data-dfp-theme][lang|="en"] .dfp-home-compact-preview table.category-list.with-topics td.topics > div:not(.unread-new) {
+  font-size: 0;
+  white-space: nowrap;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"][lang|="en"] table.category-list.with-topics td.topics > div:not(.unread-new) > :is(.value, .unit),
+html[data-dfp][data-dfp-theme][lang|="en"] .dfp-home-compact-preview table.category-list.with-topics td.topics > div:not(.unread-new) > :is(.value, .unit) {
+  font-size: var(--dfp-fs-xs);
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"][lang|="en"] table.category-list.with-topics td.topics > div:not(.unread-new) > .value::after,
+html[data-dfp][data-dfp-theme][lang|="en"] .dfp-home-compact-preview table.category-list.with-topics td.topics > div:not(.unread-new) > .value::after {
+  content: "\00a0topics";
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"][lang|="en"] table.category-list.with-topics td.topics > div[title^="1 "]:not(.unread-new) > .value::after,
+html[data-dfp][data-dfp-theme][lang|="en"] .dfp-home-compact-preview table.category-list.with-topics td.topics > div[title^="1 "]:not(.unread-new) > .value::after {
+  content: "\00a0topic";
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"][lang|="en"] table.category-list.with-topics td.topics > div:not(.unread-new) > .unit::before,
+html[data-dfp][data-dfp-theme][lang|="en"] .dfp-home-compact-preview table.category-list.with-topics td.topics > div:not(.unread-new) > .unit::before {
+  content: "\00a0this\00a0";
+}
+
+/* Unread and new counts; flex drops the template's whitespace before each one. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics td.topics .unread-new,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics td.topics .unread-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-start;
+  margin: 0;
+}
+
+/* Discourse stacks the counts as blocks and lifts badges 2px; undo both. */
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics td.topics .unread-new > .badge-notification,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics td.topics .unread-new > .badge-notification {
+  display: inline;
+  inset-block-start: 0;
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+  text-decoration: none;
+  text-underline-offset: 4px;
+}
+
+html[data-dfp][data-dfp-theme][data-dfp-home="compact"] table.category-list.with-topics td.topics .unread-new > .badge-notification:hover,
+html[data-dfp][data-dfp-theme] .dfp-home-compact-preview table.category-list.with-topics td.topics .unread-new > .badge-notification:hover {
+  text-decoration: underline;
+}
+
+/* ── Home pill ───────────────────────────────────────────────────────────
+ * While Home is active, the tab Discourse marks active (Categories) draws unselected. */
+html[data-dfp][data-dfp-theme] .nav-pills:has(> .dfp-home-pill > a.active) > li:not(.dfp-home-pill) > a.active {
+  color: var(--dfp-text-2);
+  font-weight: var(--dfp-fw-normal);
+}
+
+html[data-dfp][data-dfp-theme] .nav-pills:has(> .dfp-home-pill > a.active) > li:not(.dfp-home-pill) > a.active:hover {
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .nav-pills:has(> .dfp-home-pill > a.active) > li:not(.dfp-home-pill) > a.active::after {
+  display: none;
+}
+
+/* ── Customize button ────────────────────────────────────────────────────
+ * 2rem so it grows with Discourse's text size, like the bell beside it. */
+html[data-dfp][data-dfp-theme] button.dfp-home-customize {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  min-block-size: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-shift-300);
+  color: var(--dfp-text);
+  cursor: pointer;
+  transition: background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] button.dfp-home-customize:hover,
+html[data-dfp][data-dfp-theme] button.dfp-home-customize[aria-expanded="true"] {
+  background: var(--dfp-shift-400);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-customize__label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Customize panel ─────────────────────────────────────────────────────
+ * Scrolls with its button and stays under the forum header (z-index 1000). */
+html[data-dfp][data-dfp-theme] .dfp-home-panel {
+  position: absolute;
+  z-index: 300;
+  inset-block-start: var(--dfp-home-panel-top, 0);
+  inset-inline-end: var(--dfp-home-panel-right, var(--dfp-s-4));
+  inline-size: min(380px, calc(100vw - 2 * var(--dfp-s-4)));
+  max-block-size: min(680px, calc(100dvh - 96px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--dfp-popover-edge);
+  border-radius: var(--dfp-r-sm);
+  background: var(--dfp-popover);
+  box-shadow: var(--dfp-e-3);
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  line-height: var(--dfp-lh-snug);
+  text-align: start;
+}
+
+/* Sticky, so Close stays in place while the list scrolls. */
+html[data-dfp][data-dfp-theme] .dfp-home-panel__head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dfp-s-3);
+  padding: var(--dfp-s-3) var(--dfp-s-3) var(--dfp-s-3) var(--dfp-s-4);
+  border-block-end: 1px solid var(--dfp-divider);
+  background: var(--dfp-popover);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-panel__title {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-md);
+  font-weight: var(--dfp-fw-bold);
+  line-height: var(--dfp-lh-snug);
+  letter-spacing: normal;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-panel__section {
+  min-inline-size: 0;
+  padding: var(--dfp-s-3) var(--dfp-s-2) var(--dfp-s-3);
+  border: 0;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-panel__section + .dfp-home-panel__section {
+  border-block-start: 1px solid var(--dfp-divider);
+}
+
+/* A <legend> sits in the fieldset's border unless floated, so it floats full width. */
+html[data-dfp][data-dfp-theme] .dfp-home-panel__label {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+  line-height: var(--dfp-lh-snug);
+  letter-spacing: normal;
+}
+
+html[data-dfp][data-dfp-theme] legend.dfp-home-panel__label {
+  float: inline-start;
+  inline-size: 100%;
+  margin-block-end: var(--dfp-s-1);
+  padding: var(--dfp-s-1) var(--dfp-s-2);
+}
+
+html[data-dfp][data-dfp-theme] legend.dfp-home-panel__label + * {
+  clear: both;
+}
+
+html[data-dfp][data-dfp-theme] h3.dfp-home-panel__label {
+  padding: var(--dfp-s-1) var(--dfp-s-2);
+}
+
+/* Label left, actions right; they wrap under it at larger text sizes. */
+html[data-dfp][data-dfp-theme] .dfp-home-panel__row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dfp-s-2);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-panel__row-head > .dfp-home-panel__label {
+  margin-inline-end: auto;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-panel__note {
+  padding: 0 var(--dfp-s-2) var(--dfp-s-2);
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  line-height: var(--dfp-lh-snug);
+}
+
+/* Icon buttons, 28px: the smallest that clears a 24px target with the row's spacing. */
+html[data-dfp][data-dfp-theme] .dfp-home-icon-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dfp-text-2);
+  cursor: pointer;
+  transition:
+    background-color var(--dfp-dur-1) var(--dfp-ease),
+    color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-icon-btn:hover {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+/* An arrow that can't move its row; half opacity, since text-3 alone looked live. */
+html[data-dfp][data-dfp-theme] .dfp-home-icon-btn[aria-disabled="true"],
+html[data-dfp][data-dfp-theme] .dfp-home-icon-btn[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--dfp-text-3);
+  opacity: 0.5;
+  cursor: default;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-panel__close {
+  inline-size: 32px;
+  block-size: 32px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-link-btn {
+  flex: none;
+  padding: var(--dfp-s-1) var(--dfp-s-2);
+  border: 0;
+  border-radius: var(--dfp-r-sm);
+  background: transparent;
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+  font-weight: var(--dfp-fw-medium);
+  line-height: var(--dfp-lh-snug);
+  cursor: pointer;
+  transition:
+    background-color var(--dfp-dur-1) var(--dfp-ease),
+    color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-link-btn:hover {
+  background: var(--dfp-shift-200);
+  color: var(--dfp-text);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-link-btn[aria-disabled="true"],
+html[data-dfp][data-dfp-theme] .dfp-home-link-btn[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--dfp-text-3);
+  cursor: default;
+}
+
+/* Layout choice: one radio row per layout. */
+html[data-dfp][data-dfp-theme] .dfp-home-layouts {
+  display: grid;
+  gap: 2px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-layout {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--dfp-s-3);
+  align-items: start;
+  padding: var(--dfp-s-2);
+  border-radius: var(--dfp-r-sm);
+  cursor: pointer;
+  transition: background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-layout:hover {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-layout:has(.dfp-home-layout__input:checked) {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-layout:has(.dfp-home-layout__input:checked):hover {
+  background: var(--dfp-shift-300);
+}
+
+/* A text-3 edge, since a control boundary needs 3:1; 2px down centres it on the name. */
+html[data-dfp][data-dfp-theme] .dfp-home-layout__input {
+  appearance: none;
+  display: block;
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 2px 0 0;
+  border: 1px solid var(--dfp-text-3);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    border-color var(--dfp-dur-1) var(--dfp-ease),
+    border-width var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-layout__input:hover {
+  border-color: var(--dfp-text-2);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-layout__input:checked {
+  border: 5px solid var(--dfp-accent-strong);
+  background: var(--dfp-on-accent);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-layout__input:focus-visible {
+  outline: var(--dfp-focus-ring) solid var(--dfp-accent);
+  outline-offset: 2px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-layout__text {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-layout__name {
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-bold);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-layout__note {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+}
+
+/* Reorderable rows: handle, name, then the row's tools. */
+html[data-dfp][data-dfp-theme] .dfp-home-order {
+  display: grid;
+  gap: 2px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-order__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--dfp-s-2);
+  min-block-size: 40px;
+  padding: var(--dfp-s-1) var(--dfp-s-1) var(--dfp-s-1) var(--dfp-s-2);
+  border-radius: var(--dfp-r-sm);
+  transition: background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-order__item:hover {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-order__handle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--dfp-text-3);
+  cursor: grab;
+  touch-action: none;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-order__name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  font-weight: var(--dfp-fw-normal);
+  line-height: var(--dfp-lh-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-order__name.dfp-home-cat {
+  gap: var(--dfp-s-2);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-order__tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+
+/* A hidden category. No opacity on the row, which would dim its switch and arrows. */
+html[data-dfp][data-dfp-theme] .dfp-home-order__item--hidden .dfp-home-order__name {
+  color: var(--dfp-text-3);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-order__item--hidden .dfp-home-cat::before {
+  opacity: 0.5;
+}
+
+/* Mid-drag: the lifted row, and a 2px line where it would land. */
+html[data-dfp][data-dfp-theme] .dfp-home-order__item--dragging,
+html[data-dfp][data-dfp-theme] .dfp-home-order__item--dragging:hover {
+  background: var(--dfp-shift-300);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-order__item--dragging .dfp-home-order__handle {
+  cursor: grabbing;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-order__item--drop-before::before,
+html[data-dfp][data-dfp-theme] .dfp-home-order__item--drop-after::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--dfp-s-2);
+  block-size: 2px;
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-accent);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-order__item--drop-before::before {
+  inset-block-start: -2px;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-order__item--drop-after::after {
+  inset-block-end: -2px;
+}
+
+/* The switch. Inside an option row it only shows the row's aria-checked. */
+html[data-dfp][data-dfp-theme] .dfp-home-switch {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  inline-size: 32px;
+  block-size: 18px;
+  margin-inline: var(--dfp-s-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--dfp-r-full);
+  background: var(--dfp-shift-300);
+  cursor: pointer;
+  transition: background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-switch::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: 50%;
+  background: var(--dfp-text);
+  transition:
+    inset-inline-start var(--dfp-dur-1) var(--dfp-ease),
+    background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-switch[aria-checked="true"],
+html[data-dfp][data-dfp-theme] .dfp-home-option[aria-checked="true"] .dfp-home-switch {
+  background: var(--dfp-accent-strong);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-switch[aria-checked="true"]::after,
+html[data-dfp][data-dfp-theme] .dfp-home-option[aria-checked="true"] .dfp-home-switch::after {
+  inset-inline-start: 16px;
+  background: var(--dfp-on-accent);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-switch:focus-visible {
+  outline: var(--dfp-focus-ring) solid var(--dfp-accent);
+  outline-offset: 2px;
+}
+
+/* An option row is one button; the switch at its end shows the state. */
+html[data-dfp][data-dfp-theme] .dfp-home-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dfp-s-3);
+  inline-size: 100%;
+  min-block-size: 40px;
+  padding: var(--dfp-s-2);
+  border: 0;
+  border-radius: var(--dfp-r-sm);
+  background: transparent;
+  color: var(--dfp-text);
+  font-size: var(--dfp-fs-sm);
+  line-height: var(--dfp-lh-snug);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--dfp-dur-1) var(--dfp-ease);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-option:hover {
+  background: var(--dfp-shift-200);
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-option__text {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+html[data-dfp][data-dfp-theme] .dfp-home-option__note {
+  color: var(--dfp-text-2);
+  font-size: var(--dfp-fs-xs);
+}
+
+/* ── Narrow ──────────────────────────────────────────────────────────────
+ * The product's one narrow breakpoint, shared with touch.css and reading.css. */
+@media (max-width: 720px) {
+  /* No bleed: the page gutter is the margin, so the hover fill goes too. */
+  html[data-dfp][data-dfp-theme] .dfp-home--feed {
+    --dfp-home-bleed: 0px;
+  }
+
+  html[data-dfp][data-dfp-theme] .dfp-home-topic:hover {
+    background: transparent;
+  }
+
+  /* One sideways-scrolling row of chips; the focus ring is inset so it isn't clipped. */
+  html[data-dfp][data-dfp-theme] .dfp-home--feed .dfp-home-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding-block: 2px;
+    scrollbar-width: none;
+  }
+
+  html[data-dfp][data-dfp-theme] .dfp-home--feed .dfp-home-chip {
+    flex: none;
+  }
+
+  html[data-dfp][data-dfp-theme] .dfp-home--feed .dfp-home-chip:focus-visible {
+    outline-offset: -2px;
+  }
+
+  html[data-dfp][data-dfp-theme] .dfp-home--hub {
+    gap: var(--dfp-s-6);
+  }
+
+  /* Classic: a one-line clamp instead of nowrap lets the cell shrink, so the table
+   * fits. Only here, since wider up it would change how the table shares space. */
+  html[data-dfp][data-dfp-theme] table.category-list td.latest .featured-topic .title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    white-space: normal;
+  }
+
+  /* A bottom sheet on a phone, over the header while it is open. */
+  html[data-dfp][data-dfp-theme] .dfp-home-panel {
+    position: fixed;
+    z-index: 1100;
+    inset: auto 0 0;
+    inline-size: auto;
+    max-block-size: 85dvh;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    padding-block-end: env(safe-area-inset-bottom, 0px);
+  }
+}

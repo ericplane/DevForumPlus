@@ -7,114 +7,17 @@ import {
   type DocGroup,
 } from "../luau/docs-names.generated";
 
-/**
- * Creator Docs hover cards.
- *
- * The MAIN-world code-intel module marks tokens it has resolved with
- * `data-dfp-api="Owner"` or `data-dfp-api="Owner.Member"`. This runs in the
- * ISOLATED world, which is where chrome.* lives and where the config says all
- * DFP-rendered UI belongs. The two worlds share one DOM, so nothing has to
- * cross the bridge — this just reads the attribute the other side wrote.
- *
- * Everything is local. The shards are packaged with the extension, so hovering
- * an API name makes no network request and cannot report what anyone is
- * reading.
- *
- * ── Trusting the attribute ──────────────────────────────────────────────────
- * `data-dfp-api` is read out of the page. Even though DFP wrote it, a forum
- * post is untrusted content and could contain the same attribute — Discourse's
- * sanitiser is not something to bet a path join on. So the owner is checked
- * against the generated name sets before it is ever used to build a URL. Not a
- * regex on the way in; membership in a closed set. A name that is not in the
- * index cannot produce a fetch at all.
- * ───────────────────────────────────────────────────────────────────────────
- *
- * ── Deprecation marks share the host ────────────────────────────────────────
- * code-intel marks a deprecated call as `span.dfp-dep` and summarises a block's
- * findings as `button.dfp-code-finding`; both carry `data-dfp-replacement` and
- * `data-dfp-why`, plus `data-dfp-api` when there is a docs page to point at.
- * Their message used to live only in a native `title`, which touch browsers
- * never show and which trails the pointer by about a second on desktop. They
- * open here, through the same host, rather than in a MAIN-world card of their
- * own: one shadow root, one placement routine, one set of listeners, and
- * nothing new crosses the bridge.
- *
- * The card does not title itself with the mark's text. A multi-token finding
- * reads `, workspace` — the parent argument of `Instance.new` — and that is a
- * lie as a heading. It leads with the replacement instead, which is what the
- * reader came for; the mark under the pointer already says what is deprecated.
- * When the mark's `data-dfp-api` resolves to a documented member, its
- * signature follows the head — `Instance.new(className: string, parent:
- * Instance): Instance` — so the card says what the call takes as well as what
- * to use instead, which is what the same token would show as a plain link.
- *
- * Both still arrive with the native `title` code-intel writes, and it is the
- * same message. On desktop this card opened at 220 ms and the browser's
- * tooltip opened on top of it a second later — the stacking asset-preview.ts
- * refuses `title` for. The attribute is dropped the first time a mark or chip
- * becomes the card's subject: the tooltip's text is read on the mousemove
- * after the mouseover that gets here, so it never shows. A mark with nothing
- * for the card to say keeps its `Deprecated.` tooltip; that was all it had.
- *
- * `data-dfp-why` may contain backticks. They become <code> elements built from
- * text nodes; the string is post-adjacent data and never reaches innerHTML.
- *
- * ── Focus, touch, and what the screen reader hears ─────────────────────────
- * The card opens on `focusin` as well as `mouseover`: confirmed docs links are
- * real <a href>, so they are tab stops, and a stop that shows nothing is a
- * silent one. It is announced through `aria-description` on the focused
- * element, not `aria-describedby` — an ID reference cannot cross the shadow
- * boundary, so a `describedby` pointing into this root resolves to nothing.
- *
- * Focus skips the dwell. The pointer waits 220 ms so a crossing does not open
- * a card per token, but a Tab stop has nothing to debounce, and the timing is
- * what the description depends on: a screen reader announces the element in
- * the focus task, and NVDA and JAWS do not re-read a description that changes
- * afterwards. Routed through the dwell, the user heard the bare link text and
- * never the signature. A deprecation card without a docs page is synchronous,
- * so its description lands inside the same task; an API card describes as
- * soon as its shard resolves.
- *
- * The focus ring only counts when it is visible. A click focuses an anchor or
- * a chip too, and a tab coming back to the front refocuses whatever had focus
- * when it left — the link whose Enter opened Creator Docs — and neither is a
- * reader asking for a card. The gate is `:focus-visible`, plus the window's
- * own `focus` event, which the focus update steps fire before the element's.
- *
- * On `(hover: none)` a tap on a mark opens the card at once and the next tap
- * outside closes it. Only marks: a tap on a docs link has to keep navigating,
- * and a long-press on any <a> collides with the browser's own link menu, so
- * links are left alone and there is no long-press anywhere. Chips are left
- * alone too — a chip's tap already has a job, scrolling its mark into view,
- * and that scroll reached the closer on the next frame: a chip without a docs
- * link flashed the card for one frame, and one with a link never showed it,
- * because close() had bumped the generation under the awaiting link lookup.
- * On a keyboard, chips still open the card through focusin.
- *
- * Motion: DFP's `data-dfp-motion="off"` lives on <html>, which polish.css
- * cannot reach into a shadow root. The value is mirrored onto the host as
- * `data-motion` and read with `:host([data-motion="off"])`. `:host-context()`
- * would be the one-liner, and Firefox does not implement it.
- * ───────────────────────────────────────────────────────────────────────────
- */
+// Creator Docs hover cards for the API names and deprecation marks code-intel writes.
+// Shards ship with the extension, so a hover makes no network request.
 
 const ATTR = "data-dfp-api";
 
-/**
- * The other kind of target: a Creator Docs page with no entry in the packaged
- * index — a guide, a tutorial, an art doc. MAIN marks these with a PATH rather
- * than an api string (see docs-links.ts), and the title comes from the page
- * itself via the service worker, because create.roblox.com sends no CORS
- * headers and the content script cannot read it.
- */
+/** A docs page outside the API index, by path; the worker reads its title (no CORS). */
 const PAGE_ATTR = "data-dfp-docs";
 
-/**
- * A deprecation mark or a findings chip (see the header). code-intel writes
- * them; the attributes are the contract, the classes are how they are found.
- */
+/** A deprecation mark or a findings chip; code-intel writes both. */
 const DEP_SEL = ".dfp-dep, .dfp-code-finding";
-/** The marks alone: what a tap may open (see the header on chips). */
+/** Marks alone: the only thing a tap opens, since links and chips keep their own tap. */
 const MARK_SEL = ".dfp-dep";
 const REPLACEMENT_ATTR = "data-dfp-replacement";
 const WHY_ATTR = "data-dfp-why";
@@ -126,11 +29,7 @@ function depMessage(el: Element): { replacement: string; why: string } | null {
   return replacement || why ? { replacement, why } : null;
 }
 
-/**
- * Take the native tooltip off a mark or chip this card is about to speak for;
- * see the header. Not a link: those never carried one here, and code-intel's
- * owner-level `title` is that module's to drop.
- */
+/** Drops a mark's native tooltip once the card speaks for it, so the two never stack. */
 export function dropTitle(el: HTMLElement): void {
   if (el.matches(DEP_SEL) && depMessage(el)) el.removeAttribute("title");
 }
@@ -141,21 +40,8 @@ const HOVER_SEL = `[${ATTR}], [${PAGE_ATTR}], ${DEP_SEL}`;
 const targetOf = (t: EventTarget | null, sel: string): HTMLElement | null =>
   ((t as Element | null)?.closest?.(sel) as HTMLElement | null) ?? null;
 
-/**
- * The hover target a `mouseout`/`focusout` actually left, or null when the
- * move stayed inside one.
- *
- * A multi-token mark is several elements: `Instance.new("ScreenGui", parent)`
- * puts `<span>,</span> Players<span>.</span>…` inside one `.dfp-dep`, and a
- * pointer crossing it fires a mouseout/mouseover pair at every child edge. The
- * first version treated each of those mouseouts as a leave: it cleared the
- * dwell timer, and the mouseover that followed found `openFor` already set and
- * did not start another, so the card never opened until the pointer went all
- * the way out and came back. The leftmost child of that mark is the
- * one-character `,` span, so this fired on most approaches. `relatedTarget` is
- * where the pointer (or focus) went; while that resolves to the same target,
- * nothing has been left.
- */
+/** The target a `mouseout`/`focusout` left, or null when the move stayed inside it.
+ * A multi-token mark has child spans, and each child edge fires its own mouseout. */
 export function targetLeft(from: EventTarget | null, to: EventTarget | null): HTMLElement | null {
   const el = targetOf(from, HOVER_SEL);
   if (!el) return null;
@@ -178,39 +64,45 @@ async function loadPageMeta(path: string) {
   return meta;
 }
 
-/**
- * Same shape as the API card, so the two read as one affordance. A fragment
- * rather than a wrapper, so each line lands as a direct child of the card and
- * `describe()` can read them one by one.
- */
+/** A fragment, so each line is a direct child of the card for `describe()` to read. */
 function buildPageCard(meta: { title: string; description: string }, path: string): DocumentFragment {
   const wrap = document.createDocumentFragment();
   wrap.appendChild(el("div", "dfp-doc-page__title", meta.title));
-  /* The section, from the path — "art / characters". It is the one thing the
-   * page's own metadata does not say and the reader most wants: whether this is
-   * a guide or a reference page. */
+  // The section from the path, like "Art / Characters", tells a guide from a reference.
   const section = path
     .replace(/^\/(?:[a-z]{2}-[a-z]{2}\/)?docs\/?/, "")
     .split("/")
     .slice(0, -1)
+    .map(crumb)
     .join(" / ");
   if (section) wrap.appendChild(el("div", "dfp-doc-page__section", section));
   if (meta.description) wrap.appendChild(el("div", "dfp-doc-page__desc", meta.description));
   return wrap;
 }
+
+/* Slugs that are initialisms, so `ui` reads "UI" and not "Ui". */
+const INITIALISMS = new Set(["ui", "gui", "ugc", "vr", "api", "ai", "npc", "3d"]);
+
+/** One path segment as a sentence-case label: `cloud-services` → "Cloud services". */
+function crumb(slug: string): string {
+  const words = slug.split("-").map((w) => (INITIALISMS.has(w) ? w.toUpperCase() : w));
+  const text = words.join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 const OPEN_DELAY = 220;
 const CLOSE_DELAY = 140;
 
-/* Mirrors the kind codes in scripts/build-docs-index.ts. */
+/** Mirrors the kind codes in scripts/build-docs-index.ts, in the same order. */
 const KIND_LABEL = [
-  "property",
-  "method",
-  "event",
-  "callback",
-  "function",
-  "constructor",
-  "constant",
-  "operator",
+  "Property",
+  "Method",
+  "Event",
+  "Callback",
+  "Function",
+  "Constructor",
+  "Constant",
+  "Operator",
 ] as const;
 
 const F_DEPRECATED = 1;
@@ -251,22 +143,7 @@ function loadShard(group: DocGroup, name: string): Promise<Shard | null> {
   return hit;
 }
 
-/**
- * Find a member, walking the inheritance chain.
- *
- * Creator Docs does not repeat inherited members: `Part.yaml` declares one
- * member and points at `FormFactorPart`, which points at `BasePart`, which has
- * the other 105. Without the walk, hovering `part.Anchored` finds nothing.
- */
-/**
- * Every group that documents this name.
- *
- * Four names live in two groups at once — `Instance` is both a class and a
- * datatype, `Platform` and `Status` are both classes and enums, `Font` is both
- * a datatype and an enum. Taking only the first match loses real members:
- * `Instance.new` is documented on the *datatype* page, so hovering the most
- * common call in all of Roblox scripting found nothing.
- */
+/** Every group that documents this name; a few, like `Instance`, are in two. */
 function groupsFor(owner: string): DocGroup[] {
   const out: DocGroup[] = [];
   if (DOC_CLASSES.has(owner)) out.push("c");
@@ -290,9 +167,7 @@ async function resolve(
     first ??= shard;
     if (!member) return { shard };
 
-    // Walk the inheritance chain. Creator Docs does not repeat inherited
-    // members: `Part.yaml` declares one and points at `FormFactorPart`, which
-    // points at `BasePart`, which holds the other 105.
+    // Creator Docs doesn't repeat inherited members, so walk the inheritance chain.
     let cur: Shard | null = shard;
     let curName = owner;
     for (let depth = 0; cur && depth < 24; depth++) {
@@ -307,8 +182,7 @@ async function resolve(
     }
   }
 
-  // The owner is real but the member is not — someone's own field on an
-  // instance, most likely. Show the owner rather than nothing.
+  // A real owner with an unknown member (likely the author's own field): show the owner.
   return first ? { shard: first } : null;
 }
 
@@ -325,29 +199,24 @@ let closeTimer = 0;
 /** Bumped on every hover so a slow shard cannot render over a newer one. */
 let generation = 0;
 
-/* Custom properties cross the shadow boundary — `all: initial` on the host
- * resets everything except them — so the card reads DFP's tokens directly. The
- * colour fallbacks are the dark theme's values from tokens.generated.css, for
- * the one state in which no colour token exists: the theme set to "off".
- *
- * Widths: 26rem is 416px, and a phone is 375. `place()` clamps the left edge
- * only, so without the viewport term the right edge simply left the screen. The
- * 16px matches its 8px margin on each side. */
+// Custom properties cross the shadow root, so DFP tokens apply; fallbacks are dark theme.
+// Fill stays surface-2: build-tokens.ts checks the signature colours against it.
+// Comments inside this sheet ship in isolated.js, which has a gzip budget.
 const CARD_CSS = `
 :host { all: initial; }
 .card {
   position: fixed;
   z-index: 2147483000;
   max-width: min(26rem, calc(100vw - 16px));
-  padding: 10px var(--dfp-s-3, 12px);
-  border-radius: var(--dfp-r-md, 10px);
-  border: 1px solid var(--dfp-border, #2b2e34);
+  padding: 12px 16px;
+  border-radius: var(--dfp-r-sm, 8px);
+  border: 1px solid var(--dfp-stroke-default, var(--dfp-border, #2b2e34));
   background: var(--dfp-surface-2, #1c1f25);
   color: var(--dfp-text, #eff4fc);
-  box-shadow: var(--dfp-e-2, 0 2px 4px rgb(0 0 0 / 0.26), 0 8px 16px -4px rgb(0 0 0 / 0.34));
-  font-family: var(--dfp-font, system-ui, sans-serif);
-  font-size: var(--dfp-fs-sm, 13px);
-  line-height: 1.5;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.16), 0 4px 16px rgb(0 0 0 / 0.12);
+  font-family: var(--dfp-font, BuilderSans, "Builder Sans", system-ui, sans-serif);
+  font-size: calc(14px * var(--dfp-font-scale, 1));
+  line-height: 1.4;
   opacity: 0;
   transform: translateY(-2px);
   transition:
@@ -356,127 +225,101 @@ const CARD_CSS = `
   pointer-events: auto;
 }
 .card[data-shown="1"] { opacity: 1; transform: none; }
-.head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .name {
-  font-family: var(--dfp-mono, ui-monospace, monospace);
-  font-size: var(--dfp-fs-sm, 13px);
-  font-weight: 600;
+  font-size: calc(16px * var(--dfp-font-scale, 1));
+  font-weight: 700;
   color: var(--dfp-text, #eff4fc);
   word-break: break-word;
 }
-.owner { color: var(--dfp-text-3, #8e9299); font-weight: 400; }
-/* "use task.wait": the verb in the UI face, muted, so the replacement is the
-   only thing set in code. */
-.name .use {
-  font-family: var(--dfp-font, system-ui, sans-serif);
+.owner { color: var(--dfp-text-2, #b4b8c0); font-weight: 400; }
+/* The forum loads Builder Mono at 400 only, so bold would be synthesised. */
+.name .use { font-weight: 400; color: var(--dfp-text-2, #b4b8c0); }
+.name code {
+  font-family: var(--dfp-mono, ui-monospace, monospace);
+  font-size: 0.875em;
   font-weight: 400;
-  color: var(--dfp-text-3, #8e9299);
 }
-/* Every literal px size in this sheet is multiplied by --dfp-font-scale, as
-   the palette's and the onboarding card's are: the Text size control scaled
-   the forum by up to 1.25 while the signature line and chips stayed at 11px.
-   The var(--dfp-fs-*) sizes above already scale through the token. The
-   custom property crosses the host's "all: initial" the same way the
-   --dfp-surface-* colours do; 1 is for the harness and an unstamped page. */
-.kind {
-  font-size: calc(11px * var(--dfp-font-scale, 1));
-  text-transform: lowercase;
-  color: var(--dfp-text-3, #8e9299);
-  border: 1px solid var(--dfp-border, #2b2e34);
+.kind, .flag {
+  display: inline-block;
+  padding: 4px 8px;
   border-radius: 999px;
-  padding: 0 6px;
+  background: var(--dfp-shift-300, color-mix(in oklab, var(--dfp-text, #eff4fc) 12%, transparent));
+  color: var(--dfp-text, #eff4fc);
+  font-size: calc(12px * var(--dfp-font-scale, 1));
+  font-weight: 600;
+  line-height: calc(16px * var(--dfp-font-scale, 1));
+  white-space: nowrap;
+}
+.flag.dep {
+  background: var(--dfp-deprecated-soft, #422018);
+  color: color-mix(in oklab, var(--dfp-deprecated, #ffc4b5) 80%, var(--dfp-text, #eff4fc));
+}
+.flag.yield {
+  background: var(--dfp-warning-soft, #3b2706);
+  color: var(--dfp-warning-on-tint, color-mix(in oklab, var(--dfp-warning, #e19900) 80%, var(--dfp-text, #eff4fc)));
 }
 .sig {
-  margin-top: 6px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--dfp-stroke-default, var(--dfp-border, #2b2e34));
+  border-radius: 4px;
   font-family: var(--dfp-mono, ui-monospace, monospace);
-  font-size: var(--dfp-fs-xs, 12px);
-  color: var(--dfp-text-2, #b4b8c0);
+  font-size: calc(13px * var(--dfp-font-scale, 1));
+  color: var(--dfp-text, #eff4fc);
   word-break: break-word;
 }
-/* The code ramp, not the status palette: the block under the card paints
-   \`Humanoid\` --dfp-code-type, and the same name in a second colour a few
-   pixels away read as a different thing. --dfp-success was worse still — it is
-   the solved tick everywhere else on the forum, so a return type read as a
-   status. Both ramp colours are contrast-asserted against --dfp-surface-2 by
-   build-tokens.ts, which is this card's background. */
+/* Code colours, not status ones, so names match the code block under the card. */
 .sig .p { color: var(--dfp-code-prop, #56eeff); }
 .sig .t { color: var(--dfp-code-type, #25bfd5); }
-.sum { margin-top: 7px; color: var(--dfp-text-2, #b4b8c0); }
+.sum { margin-top: 8px; color: var(--dfp-text-2, #b4b8c0); }
 .sum code {
   font-family: var(--dfp-mono, ui-monospace, monospace);
-  font-size: 0.92em;
+  font-size: 0.875em;
   color: var(--dfp-text, #eff4fc);
-  background: var(--dfp-surface-3, #25282e);
+  background: var(--dfp-shift-400, color-mix(in oklab, var(--dfp-text, #eff4fc) 16%, transparent));
   border-radius: 4px;
   padding: 0 4px;
 }
-.flags { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-.flag {
-  font-size: calc(11px * var(--dfp-font-scale, 1));
-  border-radius: 999px;
-  padding: 1px 7px;
-  border: 1px solid transparent;
-}
-.flag.dep {
-  color: var(--dfp-deprecated, #ffc4b5);
-  border-color: color-mix(in oklab, var(--dfp-deprecated, #ffc4b5) 40%, transparent);
-}
-.flag.yield {
-  color: var(--dfp-warning, #e19900);
-  border-color: color-mix(in oklab, var(--dfp-warning, #e19900) 40%, transparent);
-}
-.flag.sec, .flag.ro {
-  color: var(--dfp-text-3, #8e9299);
-  border-color: var(--dfp-border, #2b2e34);
-}
+.flags { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .foot {
   display: flex; justify-content: space-between; align-items: center;
-  gap: 10px; margin-top: 9px; padding-top: 8px;
-  border-top: 1px solid var(--dfp-border, #2b2e34);
+  gap: 12px; margin-top: 12px; padding-top: 8px;
+  border-top: 1px solid var(--dfp-stroke-default, var(--dfp-border, #2b2e34));
 }
-.inh { color: var(--dfp-text-3, #8e9299); font-size: calc(11px * var(--dfp-font-scale, 1)); }
+.inh {
+  color: var(--dfp-text-2, #b4b8c0);
+  font-size: calc(12px * var(--dfp-font-scale, 1));
+  font-weight: 600;
+}
 a.more {
   color: var(--dfp-accent, #37b3ff);
   text-decoration: none;
-  font-size: calc(12px * var(--dfp-font-scale, 1));
   font-weight: 500;
   white-space: nowrap;
 }
-a.more:hover { text-decoration: underline; }
+a.more:hover { text-decoration: underline; text-underline-offset: 4px; }
 
-/* A docs page that is not an API reference. Same card, different body: there is
-   no signature to show, so the title carries it and the section says what kind
-   of page it is — which is the thing a reader most wants to know before
-   clicking a /docs/ link that could be a guide, a tutorial or a reference. */
 .dfp-doc-page__title {
   color: var(--dfp-text, #eff4fc);
-  font-size: var(--dfp-fs-sm, 13px);
-  font-weight: 600;
-  line-height: 1.35;
+  font-size: calc(16px * var(--dfp-font-scale, 1));
+  font-weight: 700;
 }
 .dfp-doc-page__section {
-  margin-top: 3px;
-  color: var(--dfp-text-3, #8e9299);
-  font-size: calc(11px * var(--dfp-font-scale, 1));
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  margin-top: 4px;
+  color: var(--dfp-text-2, #b4b8c0);
+  font-size: calc(12px * var(--dfp-font-scale, 1));
+  font-weight: 600;
 }
 .dfp-doc-page__desc {
-  margin-top: 7px;
+  margin-top: 8px;
   color: var(--dfp-text-2, #b4b8c0);
-  line-height: 1.5;
-  /* Roblox descriptions run long; four lines is enough to know what the page is
-     without the card covering the sentence it came from. */
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
   overflow: hidden;
 }
-/* tokens.css already collapses --dfp-dur-1 to 1ms for both of these, and that
-   value inherits into this root, so under a normal load these rules change
-   nothing. They stay because this stylesheet has to be readable on its own: the
-   setting is mirrored onto the host on every open (syncMotion), and nobody
-   should need tokens.css open beside this to see it honoured. */
+/* Repeats tokens.css on purpose, so this sheet honours the motion setting on its own. */
 :host([data-motion="off"]) .card { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .card { transition: none; }
@@ -487,8 +330,7 @@ function ensureHost(): HTMLDivElement {
   if (host?.isConnected) return host;
   host = document.createElement("div");
   host.id = "dfp-docs-card";
-  // A shadow root so nothing here inherits Discourse's typography, and nothing
-  // here leaks into the page.
+  // A shadow root keeps the forum's styles out and the card's styles in.
   shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = CARD_CSS;
@@ -515,9 +357,7 @@ function signature(name: string, m: Member): HTMLElement {
   const kind = m[0] ?? 0;
   const params = m[1] ?? [];
   const returns = m[2] ?? [];
-  /* Events are included: their `parameters` are what the connected callback
-   * receives, which is the single thing a reader wants when they hover
-   * `Touched` — `(otherPart: BasePart)`. */
+  // Events count: their parameters are what the connected callback receives.
   const callable = kind === 1 || kind === 2 || kind === 3 || kind === 4 || kind === 5;
 
   sig.append(document.createTextNode(name));
@@ -528,7 +368,6 @@ function signature(name: string, m: Member): HTMLElement {
       sig.append(el("span", "p", p[0]));
       sig.append(document.createTextNode(": "));
       sig.append(el("span", "t", p[1]));
-      // A default is the fastest way to see an argument is optional.
       if (p[2] !== undefined) sig.append(document.createTextNode(` = ${p[2]}`));
     });
     sig.append(document.createTextNode(")"));
@@ -540,28 +379,20 @@ function signature(name: string, m: Member): HTMLElement {
   return sig;
 }
 
-/**
- * The signature line, or null when it would say nothing: a property or
- * constant with no known type would render as its own name and nothing else,
- * directly under a title that already says it — an enum item like
- * `KeyCode.Space` is the common case.
- */
+/** The signature line, or null when it would just repeat the title (`KeyCode.Space`). */
 function signatureFor(name: string, m: Member): HTMLElement | null {
   const kind = m[0] ?? 0;
   const bare = (kind === 0 || kind === 6) && !(m[2] ?? []).length;
   return bare ? null : signature(name, m);
 }
 
-/* The flex rows (.head, .flags, .foot) get a space between their children. Flex
- * does not render whitespace-only text, so nothing changes on screen; what
- * changes is `textContent`, which `describe()` reads — without it the screen
- * reader gets "Healthproperty" and "deprecatedyields". */
+// The " " between flex children doesn't render, but keeps describe()'s words apart.
 function flagRow(flags: number): HTMLElement | null {
   const row = el("div", "flags");
-  if (flags & F_DEPRECATED) row.append(el("span", "flag dep", "deprecated"), " ");
-  if (flags & F_YIELDS) row.append(el("span", "flag yield", "yields"), " ");
-  if (flags & F_SECURITY) row.append(el("span", "flag sec", "restricted"), " ");
-  if (flags & F_READONLY) row.append(el("span", "flag ro", "read-only"), " ");
+  if (flags & F_DEPRECATED) row.append(el("span", "flag dep", "Deprecated"), " ");
+  if (flags & F_YIELDS) row.append(el("span", "flag yield", "Yields"), " ");
+  if (flags & F_SECURITY) row.append(el("span", "flag sec", "Restricted"), " ");
+  if (flags & F_READONLY) row.append(el("span", "flag ro", "Read-only"), " ");
   return row.childElementCount ? row : null;
 }
 
@@ -599,7 +430,7 @@ function build(api: string, owner: string, member: string | null, r: {
     if (flags) frag.append(flags);
   }
 
-  frag.append(footer(urlFor(api, owner, member), r.from ? `inherited from ${r.from}` : ""));
+  frag.append(footer(urlFor(api, owner, member), r.from ? `Inherited from ${r.from}` : ""));
   return frag;
 }
 
@@ -619,12 +450,7 @@ function footer(href: string, note: string): HTMLElement {
 
 // ── Deprecation cards ───────────────────────────────────────────────────────
 
-/**
- * `data-dfp-why` with its backtick spans split out, so `wait()` inside a
- * sentence is set as code and the rest as prose. A lone or unmatched backtick
- * stays literal text, and so does an empty pair; nothing here is parsed as
- * markup, and the caller builds elements from these strings, never innerHTML.
- */
+/** `data-dfp-why` split at backtick pairs into code and prose; text only, never markup. */
 export function whyParts(why: string): { code: boolean; text: string }[] {
   const out: { code: boolean; text: string }[] = [];
   // Captured groups land at the odd indices of a split.
@@ -634,30 +460,22 @@ export function whyParts(why: string): { code: boolean; text: string }[] {
   return out;
 }
 
-/**
- * `deprecated · use task.wait`, the signature when the mark names a documented
- * member, the reason, and the docs link when it names a page. Built from the
- * API card's classes so the two read as one affordance; see the header for
- * why the mark's own text is not the title.
- */
+/** Heads with the replacement, not the mark's text (which can be just `, workspace`). */
 function buildDepCard(replacement: string, why: string, docs: DepDocs | null): DocumentFragment {
   const frag = document.createDocumentFragment();
 
   const head = el("div", "head");
-  head.append(el("span", "flag dep", "deprecated"));
-  // Defensive: a replacement written as `task.wait` would otherwise set the
-  // backticks in bold monospace.
+  head.append(el("span", "flag dep", "Deprecated"));
+  // Strip stray backticks so they don't show inside the code.
   const rep = replacement.replace(/^`|`$/g, "");
   if (rep) {
     const name = el("div", "name");
-    name.append(el("span", "use", "use "), document.createTextNode(rep));
+    name.append(el("span", "use", "Use "), el("code", undefined, rep));
     head.append(" ", name);
   }
   frag.append(head);
 
-  /* The full `Owner.Member` here, where the API card sets the member alone:
-   * that card's head names the owner and this one's names the replacement, so
-   * without it nothing on the card said whose call this is. */
+  // The full `Owner.Member`: this head names the replacement, not whose call it is.
   const sig = docs?.member ? signatureFor(docs.name, docs.member) : null;
   if (sig) frag.append(sig);
 
@@ -671,11 +489,8 @@ function buildDepCard(replacement: string, why: string, docs: DepDocs | null): D
   return frag;
 }
 
-/**
- * `Owner` or `Owner.Member` → its parts, or null when the owner is not in the
- * packaged index. This is the closed-set check from the header comment, and
- * it runs before anything becomes a path.
- */
+/** `Owner.Member` → its parts, or null when the owner is not in the packaged index.
+ * Posts can carry this attribute too, so check before anything becomes a path. */
 function parseApi(api: string): { owner: string; member: string | null } | null {
   const dot = api.indexOf(".");
   const owner = dot === -1 ? api : api.slice(0, dot);
@@ -688,17 +503,12 @@ function parseApi(api: string): { owner: string; member: string | null } | null 
 /** What a mark's `data-dfp-api` resolved to; the dep card's footer and signature. */
 interface DepDocs {
   href: string;
-  /** `Instance.new`, or `wait` for a global — the name the signature leads with. */
+  /** The name the signature leads with: `Instance.new`, or `wait` for a global. */
   name: string;
   member: Member | null;
 }
 
-/**
- * The docs URL a mark's `data-dfp-api` points at, once the shard has confirmed
- * the page exists, and the member's entry when the shard holds one. When the
- * owner is real but the member is not, the owner page is linked rather than a
- * fragment that would scroll nowhere, and there is no signature to show.
- */
+/** Docs link and member entry for a mark's API; an unknown member links the owner page. */
 async function docsFor(api: string): Promise<DepDocs | null> {
   const parsed = parseApi(api);
   if (!parsed) return null;
@@ -711,10 +521,10 @@ async function docsFor(api: string): Promise<DepDocs | null> {
 }
 
 function shardKind(owner: string): string | null {
-  if (DOC_CLASSES.has(owner)) return "class";
-  if (DOC_DATATYPES.has(owner)) return "datatype";
-  if (DOC_NAMESPACES.has(owner)) return "library";
-  if (DOC_ENUMS.has(owner)) return "enum";
+  if (DOC_CLASSES.has(owner)) return "Class";
+  if (DOC_DATATYPES.has(owner)) return "Data type";
+  if (DOC_NAMESPACES.has(owner)) return "Library";
+  if (DOC_ENUMS.has(owner)) return "Enum";
   return null;
 }
 
@@ -745,7 +555,7 @@ function place(target: Element): void {
   let top = t.bottom + 6;
   if (top + c.height > innerHeight - margin) {
     const above = t.top - c.height - 6;
-    // Only flip up if there is genuinely more room there.
+    // Flip up only if it fits there.
     if (above > margin) top = above;
     else top = Math.max(margin, innerHeight - c.height - margin);
   }
@@ -767,19 +577,14 @@ function show(target: HTMLElement, content: Node): void {
   describe(target);
 }
 
-/** Mirror <html data-dfp-motion> onto the host; see the header comment. */
+/** Mirrors <html data-dfp-motion> onto the host, since Firefox lacks `:host-context()`. */
 function syncMotion(h: HTMLElement): void {
   const motion = document.documentElement.dataset["dfpMotion"];
   if (motion) h.dataset["motion"] = motion;
   else delete h.dataset["motion"];
 }
 
-/**
- * What the screen reader gets: each line of the card, in order, as one string
- * on the element that has focus. The footer contributes its note ("inherited
- * from BasePart") but not its link — that cannot be reached from there, and
- * "Creator Docs" read after every summary is noise.
- */
+/** Card text goes in `aria-description`, as ID references can't cross the shadow root. */
 function describe(target: Element): void {
   undescribe();
   if (!card) return;
@@ -820,15 +625,14 @@ function scheduleClose(): void {
 }
 
 async function open(target: HTMLElement): Promise<void> {
-  // Marks first: a mark may also carry `data-dfp-api`, and there it is the
-  // footer link, not the subject of the card.
+  // Marks first: on a mark, `data-dfp-api` is only the footer link.
   if (target.matches(DEP_SEL)) return openDep(target);
 
   const path = target.getAttribute(PAGE_ATTR);
   if (path) {
     const gen = ++generation;
     const meta = await loadPageMeta(path);
-    // Nothing to say is the designed floor: the link still works.
+    // No metadata means no card; the link still works.
     if (!meta || gen !== generation || openFor !== target) return;
     show(target, buildPageCard(meta, path));
     return;
@@ -847,11 +651,9 @@ async function open(target: HTMLElement): Promise<void> {
   show(target, build(api, owner === "globals" ? (member ?? owner) : owner, member, r));
 }
 
-/* Synchronous through show() when there is no `data-dfp-api`: the only await
- * is the shard lookup, and the focus path counts on that (see the header). */
+// Without `data-dfp-api` there is no await, so show() runs within the focus task.
 async function openDep(target: HTMLElement): Promise<void> {
   const msg = depMessage(target);
-  // A mark with nothing to say gets no card; the underline already speaks.
   if (!msg) return;
 
   const api = target.getAttribute(ATTR);
@@ -870,12 +672,7 @@ interface VerifyEntry {
 
 let verifyIndex: Promise<Record<string, VerifyEntry> | null> | null = null;
 
-/**
- * The member index, fetched at most once and only on a page that needs it.
- *
- * 28 kB gzipped, read from disk. Most forum pages — topic lists, profiles,
- * notifications — never touch this, because they contain no code.
- */
+/** The member index, fetched at most once and only on a page that needs it. */
 function loadVerifyIndex(): Promise<Record<string, VerifyEntry> | null> {
   verifyIndex ??= fetch(chrome.runtime.getURL("docs/members.json"))
     .then((r) => (r.ok ? (r.json() as Promise<Record<string, VerifyEntry>>) : null))
@@ -893,9 +690,7 @@ function memberExists(
   for (let depth = 0; cur && depth < 24; depth++) {
     const entry: VerifyEntry | undefined = index[cur];
     if (!entry) return false;
-    // Split per lookup rather than caching a Set: the miss path is the common
-    // one, and `includes` on a space-joined string with guards is cheaper than
-    // building a Set for an owner hovered once.
+    // A padded `includes` is cheaper than building a Set for an owner checked once.
     if (entry.m && (` ${entry.m} ` as string).includes(` ${member} `)) return true;
     cur = entry.i;
   }
@@ -904,13 +699,7 @@ function memberExists(
 
 let verifyScheduled = false;
 
-/**
- * Turn the main world's provisional references into real links.
- *
- * Additive by design: an unconfirmed reference simply loses its attribute and
- * goes back to being ordinary code text. Nothing that is already on screen
- * changes meaning, so there is no flicker of a link disappearing.
- */
+/** Confirms main-world references as links; an unconfirmed one goes back to plain code. */
 function verifyPending(): void {
   verifyScheduled = false;
   const pending = document.querySelectorAll<HTMLAnchorElement>(
@@ -935,7 +724,7 @@ function verifyPending(): void {
           : memberExists(index, owner, member));
 
       if (!confirmed) {
-        // Not an engine member — someone's own child instance or field.
+        // Not an engine member: the author's own child or field.
         a.removeAttribute(ATTR);
         continue;
       }
@@ -943,9 +732,7 @@ function verifyPending(): void {
       a.href = urlFor(api, owner, member);
       a.target = "_blank";
       a.rel = "noopener noreferrer";
-      /* No `title`. The card opens at 220 ms; a native tooltip would open on
-       * top of it a second later, repeating the link's own text. The text IS
-       * the API name, and the card carries the rest. */
+      // No `title`: a native tooltip would stack on top of the card.
     }
   });
 }
@@ -954,17 +741,7 @@ function scheduleVerify(): void {
   if (verifyScheduled) return;
   verifyScheduled = true;
 
-  /* Called as a method on `window`, never detached into a local first.
-   *
-   * `const idle = window.requestIdleCallback; idle(…)` loses the receiver, and
-   * Firefox enforces the WebIDL `this` check that Chrome lets slide:
-   *
-   *   TypeError: 'requestIdleCallback' called on an object that does not
-   *   implement interface Window.
-   *
-   * It threw during mount, which took out every isolated feature that mounts
-   * after this one — the ⌘K palette, the composer helpers and the onboarding
-   * card all went with it, and none of them touch idle callbacks. */
+  // Call it on `window`: Firefox throws if `requestIdleCallback` is detached from it.
   const w = window as Window & {
     requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
   };
@@ -975,19 +752,11 @@ function scheduleVerify(): void {
   }
 }
 
-/**
- * One delegated listener on the document rather than one per token.
- *
- * A long thread can contain thousands of these; per-element listeners would be
- * both a memory cost and something to tear down on every Discourse page
- * transition.
- */
+/** Uses delegated document listeners, not one per token: a thread can hold thousands. */
 export function mountDocsCards(): void {
   scheduleVerify();
 
-  /* Discourse streams posts in as you scroll and swaps the whole outlet on
-   * navigation, so new references appear long after load. Watching for them is
-   * cheaper than re-scanning on a timer. */
+  // The forum streams posts in and swaps pages in place, so watch for new references.
   const observer = new MutationObserver((records) => {
     for (const r of records) {
       for (const node of r.addedNodes) {
@@ -1006,11 +775,8 @@ export function mountDocsCards(): void {
 }
 
 function mountHoverCards(): void {
-  /* Make `el` the card's subject. The pointer arms after a dwell, so a crossing
-   * of a code block on its way somewhere else does not open and close a card
-   * per token; focus and a tap open at once — neither has a crossing to
-   * debounce, and for focus the timing is what the screen reader hears (see
-   * the header). The same element again only cancels a pending close. */
+  // The pointer waits a dwell so crossings don't flash cards. Focus and taps open at once:
+  // screen readers only read a description that is set during the focus task.
   const begin = (el: HTMLElement, now: boolean): void => {
     dropTitle(el);
     clearTimeout(closeTimer);
@@ -1024,12 +790,7 @@ function mountHoverCards(): void {
     const el = targetOf(t, HOVER_SEL);
     if (el) begin(el, false);
   };
-  /* `to` is the event's relatedTarget: a move that stays inside the target is
-   * not a leave (targetLeft). A leave before the card is up abandons the open
-   * outright — `openFor` cleared, not just the timer — so a pointer that comes
-   * back inside CLOSE_DELAY arms a fresh dwell instead of finding `openFor`
-   * still set and its timer gone, which is the other way the card stayed shut.
-   * An open() awaiting its shard sees `openFor` change and renders nothing. */
+  // Leaving before the card shows clears `openFor`, so coming back starts a fresh dwell.
   const disarm = (t: EventTarget | null, to: EventTarget | null): void => {
     if (!targetLeft(t, to)) return;
     clearTimeout(openTimer);
@@ -1042,9 +803,7 @@ function mountHoverCards(): void {
     passive: true,
   });
 
-  /* The window's focus event precedes the restored element's focusin in the
-   * same task, so a focusin within a few ms of it is the browser putting focus
-   * back where it was, not a Tab. See the header. */
+  // A focusin right after the window's focus is the browser restoring focus, not a Tab.
   let windowFocusedAt = -Infinity;
   addEventListener("focus", () => {
     windowFocusedAt = performance.now();
@@ -1060,23 +819,18 @@ function mountHoverCards(): void {
   document.addEventListener("focusout", (e) => {
     const to = e.relatedTarget;
     const intoCard = !!host && to instanceof Node && host.contains(to);
-    /* Focus leaving the card's own docs link is retargeted to the host, which
-     * matches nothing in HOVER_SEL; dropped, it left the card — and the
-     * aria-description on its anchor — up until some other closer fired. */
+    // Focus leaving the card's own link is retargeted to the host, so close it here.
     if (e.target === host) {
       if (!intoCard) scheduleClose();
       return;
     }
-    /* Focus moving INTO the card — a click on its docs link while the anchor
-     * held focus — is retargeted to the host. Closing on it would take the
-     * link away 140 ms into a click that is still being held. */
+    // Focus moving into the card (a click on its link) must not close it mid-click.
     if (intoCard) return;
     disarm(e.target, to);
   });
 
-  /* Touch. `matches` is read per tap rather than once at mount: a convertible
-   * gains and loses its pointer, and the query list tracks it. Marks only —
-   * see the header for why links and chips keep their native behaviour. */
+  // Touch, marks only: links must keep navigating and a chip's tap scrolls to its mark.
+  // `matches` is read per tap, since a convertible gains and loses its pointer.
   const coarse = matchMedia("(hover: none)");
   document.addEventListener("click", (e) => {
     if (!coarse.matches) return;
@@ -1089,10 +843,8 @@ function mountHoverCards(): void {
     }
     begin(el, true);
   });
-  /* The tap outside that closes it. Capture, so it runs before whatever the
-   * tap lands on; and not a `click`, because a tap that starts a scroll never
-   * becomes one. Harmless for a mouse: by the time it clicks elsewhere the
-   * pointer has already left. */
+  // A tap outside closes the card. Capture runs this first, and a tap that starts a
+  // scroll never becomes a `click`.
   document.addEventListener(
     "pointerdown",
     (e) => {
